@@ -67,4 +67,4 @@ def print_table(payload: dict) -> None:
         f"**{a['context_precision']}** | **{a['context_recall']}** | "
         f"**{a['answer_relevancy']}** | "
         f"violations={a['forbidden_violations']} |"
-    )
+    ) 
