@@ -1,0 +1,6 @@
+# Text2SQL model. Same context reasoning as Modelfile.qwen.
+#
+#   ollama pull qwen2.5-coder:7b
+#   ollama create adv-rag-qwen-coder -f ollama/Modelfile.qwen-coder
+FROM qwen2.5-coder:7b
+PARAMETER num_ctx 8192

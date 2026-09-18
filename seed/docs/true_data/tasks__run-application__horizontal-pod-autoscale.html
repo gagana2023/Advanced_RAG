@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <title>Tasks › Run Application › Horizontal Pod Autoscale</title>
+</head>
+<body>
+  <h1>Tasks › Run Application › Horizontal Pod Autoscale</h1>
+  <p>Horizontal Pod Autoscaling | Kubernetes<br/>
+Horizontal Pod Autoscaling<br/>
+In Kubernetes, a<br/>
+HorizontalPodAutoscaler<br/>
+automatically updates a workload resource (such as<br/>
+a<br/>
+Deployment<br/>
+or<br/>
+StatefulSet<br/>
+), with the<br/>
+aim of automatically scaling capacity to match demand.<br/>
+Horizontal scaling means that the response to increased load is to deploy more<br/>
+Pods<br/>
+.<br/>
+This is different from<br/>
+vertical<br/>
+scaling, which for Kubernetes would mean<br/>
+assigning more resources (for example: memory or CPU) to the Pods that are already<br/>
+running for the workload.<br/>
+If the load decreases, and the number of Pods is above the configured minimum,<br/>
+the HorizontalPodAutoscaler instructs the workload resource (the Deployment, StatefulSet,<br/>
+or other similar resource) to scale back down.<br/>
+Horizontal pod autoscaling does not apply to objects that can't be scaled (for example:<br/>
+a<br/>
+DaemonSet<br/>
+.)<br/>
+The HorizontalPodAutoscaler is implemented as a Kubernetes API resource and a<br/>
+controller<br/>
+.<br/>
+The resource determines the behavior of the controller.<br/>
+The horizontal pod autoscaling controller, running within the Kubernetes<br/>
+control plane<br/>
+, periodically adjusts the<br/>
+desired scale of its target (for example, a Deployment) to match observed metrics such as average<br/>
+CPU utilization, average memory utilization, or any other custom metric you specify.<br/>
+There is<br/>
+walkthrough example<br/>
+of using<br/>
+horizontal pod autoscaling.<br/>
+How does a HorizontalPodAutoscaler work?<br/>
+graph BT<br/>
+hpa[HorizontalPodAutoscaler] --> scale[Scale]<br/>
+subgraph rc[Deployment]<br/>
+scale<br/>
+end<br/>
+scale -.-> pod1[Pod 1]<br/>
+scale -.-> pod2[Pod 2]<br/>
+scale -.-> pod3[Pod N]<br/>
+classDef hpa fill:#D5A6BD,stroke:#1E1E1D,stroke-width:1px,color:#1E1E1D;<br/>
+classDef rc fill:#F9CB9C,stroke:#1E1E1D,stroke-width:1px,color:#1E1E1D;<br/>
+classDef scale fill:#B6D7A8,stroke:#1E1E1D,stroke-width:1px,color:#1E1E1D;<br/>
+classDef pod fill:#9FC5E8,stroke:#1E1E1D,stroke-width:1px,color:#1E1E1D;<br/>
+class hpa hpa;<br/>
+class rc rc;<br/>
+class scale scale;<br/>
+class pod1,pod2,pod3 pod<br/>
+Figure 1. HorizontalPodAutoscaler controls the scale of a Deployment and its ReplicaSet<br/>
+Kubernetes implements horizontal pod autoscaling as a control loop that runs intermittently<br/>
+(it is not a continuous process). The interval is set by the<br/>
+--horizontal-pod-autoscaler-sync-period<br/>
+parameter to the<br/>
+kube-controller-manager<br/>
+(and the default interval is 15 seconds).<br/>
+Once during each period, the controller manager queries the resource utilization against the<br/>
+metrics specified in each HorizontalPodAutoscaler definition. The controller manager<br/>
+finds the target resource defined by the<br/>
+scaleTargetRef<br/>
+,<br/>
+then selects the pods based on the target resource's<br/>
+.spec.selector<br/>
+labels,<br/>
+and obtains the metrics from either the resource metrics API (for per-pod resource metrics),<br/>
+or the custom metrics API (for all other metrics).<br/>
+For per-pod resource metrics (like CPU), the controller fetches the metrics<br/>
+from the resource metrics API for each Pod targeted by the HorizontalPodAutoscaler.<br/>
+Then, if a target utilization value is set, the controller calculates the utilization<br/>
+value as a percentage of the equivalent<br/>
+resource request<br/>
+on the containers in each Pod. If a target raw value is set, the raw metric values are used directly.<br/>
+The controller then takes the mean of the utilization or the raw value (depending on the type<br/>
+of target specified) across all targeted Pods, and produces a ratio used to scale<br/>
+the number of desired replicas.<br/>
+Please note that if some of the Pod's containers do not have the relevant resource request set,<br/>
+CPU utilization for the Pod will not be defined and the autoscaler will<br/>
+not take any action for that metric. See the<br/>
+algorithm details<br/>
+section below<br/>
+for more information about how the autoscaling algorithm works.<br/>
+For per-pod custom metrics, the controller functions similarly to per-pod resource metrics,<br/>
+except that it works with raw values, not utilization values.<br/>
+For object metrics and external metrics, a single metric is fetched, which describes<br/>
+the object in question. This metric is compared to the target<br/>
+value, to produce a ratio as above. In the<br/>
+autoscaling/v2<br/>
+API<br/>
+version, this value can optionally be divided by the number of Pods before the<br/>
+comparison is made.<br/>
+The common use for HorizontalPodAutoscaler is to configure it to fetch metrics from<br/>
+aggregated APIs<br/>
+(<br/>
+metrics.k8s.io<br/>
+,<br/>
+custom.metrics.k8s.io<br/>
+, or<br/>
+external.metrics.k8s.io<br/>
+). The<br/>
+metrics.k8s.io<br/>
+API is<br/>
+usually provided by an add-on named Metrics Server, which needs to be launched separately.<br/>
+For more information about resource metrics, see<br/>
+Metrics Server<br/>
+.<br/>
+Support for metrics APIs<br/>
+explains the stability guarantees and support status for these<br/>
+different APIs.<br/>
+The HorizontalPodAutoscaler controller accesses corresponding workload resources that support scaling (such as Deployments<br/>
+and StatefulSet). These resources each have a subresource named<br/>
+scale<br/>
+, an interface that allows you to dynamically set the<br/>
+number of replicas and examine each of their current states.<br/>
+For general information about subresources in the Kubernetes API, see<br/>
+Kubernetes API Concepts<br/>
+.<br/>
+Algorithm details<br/>
+From the most basic perspective, the HorizontalPodAutoscaler controller<br/>
+operates on the ratio between desired metric value and current metric<br/>
+value:<br/>
+$$\begin{equation*}<br/>
+desiredReplicas = ceil\left\lceil currentReplicas \times \frac{currentMetricValue}{desiredMetricValue} \right\rceil<br/>
+\end{equation*}$$<br/>
+For example, if the current metric value is<br/>
+200m<br/>
+, and the desired value<br/>
+is<br/>
+100m<br/>
+, the number of replicas will be doubled, since<br/>
+\( { 200.0 \div 100.0 } = 2.0 \).<br/>
+If the current value is instead<br/>
+50m<br/>
+, you'll halve the number of<br/>
+replicas, since \( { 50.0 \div 100.0 } = 0.5 \). The control plane skips any scaling<br/>
+action if the ratio is sufficiently close to 1.0 (within a<br/>
+configurable tolerance<br/>
+, 0.1 by default).<br/>
+When a<br/>
+targetAverageValue<br/>
+or<br/>
+targetAverageUtilization<br/>
+is specified,<br/>
+the<br/>
+currentMetricValue<br/>
+is computed by taking the average of the given<br/>
+metric across all Pods in the HorizontalPodAutoscaler's scale target.<br/>
+Before checking the tolerance and deciding on the final values, the control<br/>
+plane also considers whether any metrics are missing, and how many Pods<br/>
+are<br/>
+Ready<br/>
+.<br/>
+For per-pod resource metrics, all Pods with a deletion timestamp set<br/>
+(objects with a deletion timestamp are in the process of being shut<br/>
+down / removed) are ignored, and all failed Pods are discarded.<br/>
+For external and object metrics, the replica count is based on the<br/>
+number of Running and Ready Pods; terminating Pods that are still Ready<br/>
+continue to count toward that total.<br/>
+If a particular Pod is missing metrics, it is set aside for later; Pods<br/>
+with missing metrics will be used to adjust the final scaling amount.<br/>
+When scaling on CPU, if any pod has yet to become ready (it's still<br/>
+initializing, or possibly is unhealthy)<br/>
+or<br/>
+the most recent metric point for<br/>
+the pod was before it became ready, that pod is set aside as well.<br/>
+Due to technical constraints, the HorizontalPodAutoscaler controller<br/>
+cannot exactly determine the first time a pod becomes ready when<br/>
+determining whether to set aside certain CPU metrics. Instead, it<br/>
+considers a Pod "not yet ready" if it's unready and transitioned to<br/>
+ready within a short, configurable window of time since it started.<br/>
+This value is configured with the<br/>
+--horizontal-pod-autoscaler-initial-readiness-delay<br/>
+command line option, and its default is 30 seconds.<br/>
+Once a pod has become ready, it considers any transition to<br/>
+ready to be the first if it occurred within a longer, configurable time<br/>
+since it started. This value is configured with the<br/>
+--horizontal-pod-autoscaler-cpu-initialization-period<br/>
+command line option,<br/>
+and its default is 5 minutes.<br/>
+The \( currentMetricValue \over desiredMetricValue \) base scale ratio is then<br/>
+calculated, using the remaining pods not set aside or discarded from above.<br/>
+If there were any missing metrics, the control plane recomputes the average more<br/>
+conservatively, assuming those pods were consuming 100% of the desired<br/>
+value in case of a scale down, and 0% in case of a scale up. This dampens<br/>
+the magnitude of any potential scale.<br/>
+Furthermore, if any not-yet-ready pods were present, and the workload would have<br/>
+scaled up without factoring in missing metrics or not-yet-ready pods,<br/>
+the controller conservatively assumes that the not-yet-ready pods are consuming 0%<br/>
+of the desired metric, further dampening the magnitude of a scale up.<br/>
+After factoring in the not-yet-ready pods and missing metrics, the<br/>
+controller recalculates the usage ratio. If the new ratio reverses the scale<br/>
+direction, or is within the tolerance, the controller doesn't take any scaling<br/>
+action. In other cases, the new ratio is used to decide any change to the<br/>
+number of Pods.<br/>
+Note that the<br/>
+original<br/>
+value for the average utilization is reported<br/>
+back via the HorizontalPodAutoscaler status, without factoring in the<br/>
+not-yet-ready pods or missing metrics, even when the new usage ratio is<br/>
+used.<br/>
+If multiple metrics are specified in a HorizontalPodAutoscaler, this<br/>
+calculation is done for each metric, and then the largest of the desired<br/>
+replica counts is chosen. If any of these metrics cannot be converted<br/>
+into a desired replica count (e.g. due to an error fetching the metrics<br/>
+from the metrics APIs) and a scale down is suggested by the metrics which<br/>
+can be fetched, scaling is skipped. This means that the HPA is still capable<br/>
+of scaling up if one or more metrics give a<br/>
+desiredReplicas<br/>
+greater than<br/>
+the current value.<br/>
+Finally, right before HPA scales the target, the scale recommendation is recorded. The<br/>
+controller considers all recommendations within a configurable window choosing the<br/>
+highest recommendation from within that window. You can configure this value using the<br/>
+--horizontal-pod-autoscaler-downscale-stabilization<br/>
+command line option, which defaults to 5 minutes.<br/>
+This means that scaledowns will occur gradually, smoothing out the impact of rapidly<br/>
+fluctuating metric values.<br/>
+Pod readiness and autoscaling metrics<br/>
+The HorizontalPodAutoscaler (HPA) controller includes two command line options that influence how CPU metrics are collected from Pods during startup:<br/>
+--horizontal-pod-autoscaler-cpu-initialization-period<br/>
+(default: 5 minutes)<br/>
+This defines the time window after a Pod starts during which its<br/>
+CPU usage is ignored<br/>
+unless:<br/>
+- The Pod is in a<br/>
+Ready<br/>
+state<br/>
+and<br/>
+- The metric sample was taken entirely during the period it was<br/>
+Ready<br/>
+.<br/>
+This command line option helps<br/>
+exclude misleading high CPU usage<br/>
+from initializing Pods (for example: Java apps warming up) in HPA scaling decisions.<br/>
+--horizontal-pod-autoscaler-initial-readiness-delay<br/>
+(default: 30 seconds)<br/>
+This defines a short delay period after a Pod starts during which the HPA controller treats Pods that are currently<br/>
+Unready<br/>
+as still initializing,<br/>
+even if they have previously transitioned to<br/>
+Ready<br/>
+briefly<br/>
+.<br/>
+It is designed to:<br/>
+- Avoid including Pods that rapidly fluctuate between<br/>
+Ready<br/>
+and<br/>
+Unready<br/>
+during startup.<br/>
+- Ensure stability in the initial readiness signal before HPA considers their metrics valid.<br/>
+You can only set these command line options cluster-wide.<br/>
+Key behaviors for pod readiness<br/>
+If a Pod is<br/>
+Ready<br/>
+and remains<br/>
+Ready<br/>
+, it can be counted as contributing metrics even within the delay.<br/>
+If a Pod rapidly toggles between<br/>
+Ready<br/>
+and<br/>
+Unready<br/>
+, metrics are ignored until it’s considered stably<br/>
+Ready<br/>
+.<br/>
+Good practice for pod readiness<br/>
+Configure a<br/>
+startupProbe<br/>
+that doesn't pass until the high CPU usage has passed, or<br/>
+Ensure your<br/>
+readinessProbe<br/>
+only reports<br/>
+Ready<br/>
+after<br/>
+the CPU spike subsides, using<br/>
+initialDelaySeconds<br/>
+.<br/>
+And ideally also set<br/>
+--horizontal-pod-autoscaler-cpu-initialization-period<br/>
+to<br/>
+cover the startup duration<br/>
+.<br/>
+API object<br/>
+The HorizontalPodAutoscaler is an API kind in the Kubernetes<br/>
+autoscaling<br/>
+API group. The current stable version can be found in<br/>
+the<br/>
+autoscaling/v2<br/>
+API version which includes support for scaling on<br/>
+memory and custom metrics. The new fields introduced in<br/>
+autoscaling/v2<br/>
+are preserved as annotations when working with<br/>
+autoscaling/v1<br/>
+.<br/>
+When you create a HorizontalPodAutoscaler API object, make sure the name specified is a valid<br/>
+DNS subdomain name<br/>
+.<br/>
+More details about the API object can be found at<br/>
+HorizontalPodAutoscaler Object<br/>
+.<br/>
+Stability of workload scale<br/>
+When managing the scale of a group of replicas using the HorizontalPodAutoscaler,<br/>
+it is possible that the number of replicas keeps fluctuating frequently due to the<br/>
+dynamic nature of the metrics evaluated. This is sometimes referred to as<br/>
+thrashing<br/>
+,<br/>
+or<br/>
+flapping<br/>
+. It's similar to the concept of<br/>
+hysteresis<br/>
+in cybernetics.<br/>
+Autoscaling during rolling update<br/>
+Kubernetes lets you perform a rolling update on a Deployment. In that<br/>
+case, the Deployment manages the underlying ReplicaSets for you.<br/>
+When you configure autoscaling for a Deployment, you bind a<br/>
+HorizontalPodAutoscaler to a single Deployment. The HorizontalPodAutoscaler<br/>
+manages the<br/>
+replicas<br/>
+field of the Deployment. The deployment controller is responsible<br/>
+for setting the<br/>
+replicas<br/>
+of the underlying ReplicaSets so that they add up to a suitable<br/>
+number during the rollout and also afterwards.<br/>
+If you perform a rolling update of a StatefulSet that has an autoscaled number of<br/>
+replicas, the StatefulSet directly manages its set of Pods (there is no intermediate resource<br/>
+similar to ReplicaSet).<br/>
+Support for resource metrics<br/>
+Any HPA target can be scaled based on the resource usage of the pods in the scaling target.<br/>
+When defining the pod specification the resource requests like<br/>
+cpu<br/>
+and<br/>
+memory<br/>
+should<br/>
+be specified. This is used to determine the resource utilization and used by the HPA controller<br/>
+to scale the target up or down. To use resource utilization based scaling specify a metric source<br/>
+like this:<br/>
+type<br/>
+:<br/>
+Resource<br/>
+resource<br/>
+:<br/>
+name<br/>
+:<br/>
+cpu<br/>
+target<br/>
+:<br/>
+type<br/>
+:<br/>
+Utilization<br/>
+averageUtilization<br/>
+:<br/>
+60<br/>
+With this metric the HPA controller will keep the average utilization of the pods in the scaling<br/>
+target at 60%. Utilization is the ratio between the current usage of resource to the requested<br/>
+resources of the pod. See<br/>
+Algorithm<br/>
+for more details about how the utilization<br/>
+is calculated and averaged.<br/>
+Note:<br/>
+Since the resource usages of all the containers are summed up the total pod utilization may not<br/>
+accurately represent the individual container resource usage. This could lead to situations where<br/>
+a single container might be running with high usage and the HPA will not scale out because the overall<br/>
+pod usage is still within acceptable limits.<br/>
+Container resource metrics<br/>
+FEATURE STATE:<br/>
+Kubernetes v1.30 [stable]<br/>
+(enabled by default)<br/>
+The HorizontalPodAutoscaler API also supports a container metric source where the HPA can track the<br/>
+resource usage of individual containers across a set of Pods, in order to scale the target resource.<br/>
+This lets you configure scaling thresholds for the containers that matter most in a particular Pod.<br/>
+For example, if you have a web application and a sidecar container that provides logging, you can scale based on the resource<br/>
+use of the web application, ignoring the sidecar container and its resource use.<br/>
+If you revise the target resource to have a new Pod specification with a different set of containers,<br/>
+you should revise the HPA spec if that newly added container should also be used for<br/>
+scaling. If the specified container in the metric source is not present or only present in a subset<br/>
+of the pods then those pods are ignored and the recommendation is recalculated. See<br/>
+Algorithm<br/>
+for more details about the calculation. To use container resources for autoscaling define a metric<br/>
+source as follows:<br/>
+type<br/>
+:<br/>
+ContainerResource<br/>
+containerResource<br/>
+:<br/>
+name<br/>
+:<br/>
+cpu<br/>
+container<br/>
+:<br/>
+application<br/>
+target<br/>
+:<br/>
+type<br/>
+:<br/>
+Utilization<br/>
+averageUtilization<br/>
+:<br/>
+60<br/>
+In the above example the HPA controller scales the target such that the average utilization of the cpu<br/>
+in the<br/>
+application<br/>
+container of all the pods is 60%.<br/>
+Note:<br/>
+If you change the name of a container that a HorizontalPodAutoscaler is tracking, you can<br/>
+make that change in a specific order to ensure scaling remains available and effective<br/>
+whilst the change is being applied. Before you update the resource that defines the container<br/>
+(such as a Deployment), you should update the associated HPA to track both the new and<br/>
+old container names. This way, the HPA is able to calculate a scaling recommendation<br/>
+throughout the update process.<br/>
+Once you have rolled out the container name change to the workload resource, tidy up by removing<br/>
+the old container name from the HPA specification.<br/>
+Scaling on custom metrics<br/>
+FEATURE STATE:<br/>
+Kubernetes v1.23 [stable]<br/>
+(the<br/>
+autoscaling/v2beta2<br/>
+API version previously provided this ability as a beta feature)<br/>
+Provided that you use the<br/>
+autoscaling/v2<br/>
+API version, you can configure a HorizontalPodAutoscaler<br/>
+to scale based on a custom metric (that is not built in to Kubernetes or any Kubernetes component).<br/>
+The HorizontalPodAutoscaler controller then queries for these custom metrics from the Kubernetes<br/>
+API.<br/>
+See<br/>
+Support for metrics APIs<br/>
+for the requirements.<br/>
+Scaling on multiple metrics<br/>
+FEATURE STATE:<br/>
+Kubernetes v1.23 [stable]<br/>
+(the<br/>
+autoscaling/v2beta2<br/>
+API version previously provided this ability as a beta feature)<br/>
+Provided that you use the<br/>
+autoscaling/v2<br/>
+API version, you can specify multiple metrics for a<br/>
+HorizontalPodAutoscaler to scale on. Then, the HorizontalPodAutoscaler controller evaluates each metric,<br/>
+and proposes a new scale based on that metric. The HorizontalPodAutoscaler takes the maximum scale<br/>
+recommended for each metric and sets the workload to that size (provided that this isn't larger than the<br/>
+overall maximum that you configured).<br/>
+Support for metrics APIs<br/>
+By default, the HorizontalPodAutoscaler controller retrieves metrics from a series of APIs.<br/>
+In order for it to access these APIs, cluster administrators must ensure that:<br/>
+The<br/>
+API aggregation layer<br/>
+is enabled.<br/>
+The corresponding APIs are registered:<br/>
+For resource metrics, this is the<br/>
+metrics.k8s.io<br/>
+API<br/>
+,<br/>
+generally provided by<br/>
+metrics-server<br/>
+.<br/>
+It can be launched as a cluster add-on.<br/>
+For custom metrics, this is the<br/>
+custom.metrics.k8s.io<br/>
+API<br/>
+.<br/>
+It's provided by "adapter" API servers provided by metrics solution vendors.<br/>
+Check with your metrics pipeline to see if there is a Kubernetes metrics adapter available.<br/>
+For external metrics, this is the<br/>
+external.metrics.k8s.io<br/>
+API<br/>
+.<br/>
+It may be provided by the custom metrics adapters provided above.<br/>
+For more information on these different metrics paths and how they differ please see the relevant design proposals for<br/>
+the HPA V2<br/>
+,<br/>
+custom.metrics.k8s.io<br/>
+and<br/>
+external.metrics.k8s.io<br/>
+.<br/>
+For examples of how to use them see<br/>
+the walkthrough for using custom metrics<br/>
+and<br/>
+the walkthrough for using external metrics<br/>
+.<br/>
+Configurable scaling behavior<br/>
+FEATURE STATE:<br/>
+Kubernetes v1.23 [stable]<br/>
+(the<br/>
+autoscaling/v2beta2<br/>
+API version previously provided this ability as a beta feature)<br/>
+If you use the<br/>
+v2<br/>
+HorizontalPodAutoscaler API, you can use the<br/>
+behavior<br/>
+field<br/>
+(see the<br/>
+API reference<br/>
+)<br/>
+to configure separate scale-up and scale-down behaviors.<br/>
+You specify these behaviors by setting<br/>
+scaleUp<br/>
+and / or<br/>
+scaleDown<br/>
+under the<br/>
+behavior<br/>
+field.<br/>
+Scaling policies let you control the rate of change of replicas while scaling.<br/>
+Also two settings can be used to prevent<br/>
+flapping<br/>
+: you can specify a<br/>
+stabilization window<br/>
+for smoothing replica counts, and a tolerance to ignore<br/>
+minor metric fluctuations below a specified threshold.<br/>
+Scaling policies<br/>
+One or more scaling policies can be specified in the<br/>
+behavior<br/>
+section of the spec.<br/>
+When multiple policies are specified the policy which allows the highest amount of<br/>
+change is the policy which is selected by default. The following example shows this behavior<br/>
+while scaling down:<br/>
+behavior<br/>
+:<br/>
+scaleDown<br/>
+:<br/>
+policies<br/>
+:<br/>
+-<br/>
+type<br/>
+:<br/>
+Pods<br/>
+value<br/>
+:<br/>
+4<br/>
+periodSeconds<br/>
+:<br/>
+60<br/>
+-<br/>
+type<br/>
+:<br/>
+Percent<br/>
+value<br/>
+:<br/>
+10<br/>
+periodSeconds<br/>
+:<br/>
+60<br/>
+periodSeconds<br/>
+indicates the length of time in the past for which the policy must hold true.<br/>
+The maximum value that you can set for<br/>
+periodSeconds<br/>
+is 1800 (half an hour).<br/>
+The first policy<br/>
+(Pods)<br/>
+allows at most 4 replicas to be scaled down in one minute. The second policy<br/>
+(Percent)<br/>
+allows at most 10% of the current replicas to be scaled down in one minute.<br/>
+Since by default the policy which allows the highest amount of change is selected, the second policy will<br/>
+only be used when the number of pod replicas is more than 40. With 40 or less replicas, the first policy will be applied.<br/>
+For instance if there are 80 replicas and the target has to be scaled down to 10 replicas<br/>
+then during the first step 8 replicas will be reduced. In the next iteration when the number<br/>
+of replicas is 72, 10% of the pods is 7.2 but the number is rounded up to 8. On each loop of<br/>
+the autoscaler controller the number of pods to be change is re-calculated based on the number<br/>
+of current replicas. When the number of replicas falls below 40 the first policy<br/>
+(Pods)<br/>
+is applied<br/>
+and 4 replicas will be reduced at a time.<br/>
+The policy selection can be changed by specifying the<br/>
+selectPolicy<br/>
+field for a scaling<br/>
+direction. By setting the value to<br/>
+Min<br/>
+which would select the policy which allows the<br/>
+smallest change in the replica count. Setting the value to<br/>
+Disabled<br/>
+completely disables<br/>
+scaling in that direction.<br/>
+Stabilization window<br/>
+The stabilization window is used to restrict the<br/>
+flapping<br/>
+of<br/>
+replica count when the metrics used for scaling keep fluctuating. The autoscaling algorithm<br/>
+uses this window to infer a previous desired state and avoid unwanted changes to workload<br/>
+scale.<br/>
+For example, in the following example snippet, a stabilization window is specified for<br/>
+scaleDown<br/>
+.<br/>
+behavior<br/>
+:<br/>
+scaleDown<br/>
+:<br/>
+stabilizationWindowSeconds<br/>
+:<br/>
+300<br/>
+When the metrics indicate that the target should be scaled down the algorithm looks<br/>
+into previously computed desired states, and uses the highest value from the specified<br/>
+interval. In the above example, all desired states from the past 5 minutes will be considered.<br/>
+This approximates a rolling maximum, and avoids having the scaling algorithm frequently<br/>
+remove Pods only to trigger recreating an equivalent Pod just moments later.<br/>
+Tolerance<br/>
+FEATURE STATE:<br/>
+Kubernetes v1.35 [beta]<br/>
+(enabled by default)<br/>
+The<br/>
+tolerance<br/>
+field configures a threshold for metric variations, preventing the<br/>
+autoscaler from scaling for changes below that value.<br/>
+This tolerance is defined as the amount of variation around the desired metric value under<br/>
+which no scaling will occur. For example, consider a HorizontalPodAutoscaler configured<br/>
+with a target memory consumption of 100MiB and a scale-up tolerance of 5%:<br/>
+behavior<br/>
+:<br/>
+scaleUp<br/>
+:<br/>
+tolerance<br/>
+:<br/>
+0.05<br/>
+# 5% tolerance for scale up<br/>
+With this configuration, the HPA algorithm will only consider scaling up if the memory<br/>
+consumption is higher than 105MiB (that is: 5% above the target).<br/>
+If you don't set this field, the HPA applies the default cluster-wide tolerance of 10%. This<br/>
+default can be updated for both scale-up and scale-down using the<br/>
+kube-controller-manager<br/>
+--horizontal-pod-autoscaler-tolerance<br/>
+command line argument. (You can't use the Kubernetes API<br/>
+to configure this default value.)<br/>
+Default behavior<br/>
+To use the custom scaling not all fields have to be specified. Only values which need to be<br/>
+customized can be specified. These custom values are merged with default values. The default values<br/>
+match the existing behavior in the HPA algorithm.<br/>
+behavior<br/>
+:<br/>
+scaleDown<br/>
+:<br/>
+stabilizationWindowSeconds<br/>
+:<br/>
+300<br/>
+policies<br/>
+:<br/>
+-<br/>
+type<br/>
+:<br/>
+Percent<br/>
+value<br/>
+:<br/>
+100<br/>
+periodSeconds<br/>
+:<br/>
+15<br/>
+scaleUp<br/>
+:<br/>
+stabilizationWindowSeconds<br/>
+:<br/>
+0<br/>
+policies<br/>
+:<br/>
+-<br/>
+type<br/>
+:<br/>
+Percent<br/>
+value<br/>
+:<br/>
+100<br/>
+periodSeconds<br/>
+:<br/>
+15<br/>
+-<br/>
+type<br/>
+:<br/>
+Pods<br/>
+value<br/>
+:<br/>
+4<br/>
+periodSeconds<br/>
+:<br/>
+15<br/>
+selectPolicy<br/>
+:<br/>
+Max<br/>
+For scaling down the stabilization window is<br/>
+300<br/>
+seconds (or the value of the<br/>
+--horizontal-pod-autoscaler-downscale-stabilization<br/>
+command line option, if provided). There is only a single policy<br/>
+for scaling down which allows a 100% of the currently running replicas to be removed which<br/>
+means the scaling target can be scaled down to the minimum allowed replicas.<br/>
+For scaling up there is no stabilization window. When the metrics indicate that the target should be<br/>
+scaled up the target is scaled up immediately. There are 2 policies where 4 pods or a 100% of the currently<br/>
+running replicas may at most be added every 15 seconds till the HPA reaches its steady state.<br/>
+Example: change downscale stabilization window<br/>
+To provide a custom downscale stabilization window of 1 minute, the following<br/>
+behavior would be added to the HPA:<br/>
+behavior<br/>
+:<br/>
+scaleDown<br/>
+:<br/>
+stabilizationWindowSeconds<br/>
+:<br/>
+60<br/>
+Example: limit scale down rate<br/>
+To limit the rate at which pods are removed by the HPA to 10% per minute, the<br/>
+following behavior would be added to the HPA:<br/>
+behavior<br/>
+:<br/>
+scaleDown<br/>
+:<br/>
+policies<br/>
+:<br/>
+-<br/>
+type<br/>
+:<br/>
+Percent<br/>
+value<br/>
+:<br/>
+10<br/>
+periodSeconds<br/>
+:<br/>
+60<br/>
+To ensure that no more than 5 Pods are removed per minute, you can add a second scale-down<br/>
+policy with a fixed size of 5, and set<br/>
+selectPolicy<br/>
+to minimum. Setting<br/>
+selectPolicy<br/>
+to<br/>
+Min<br/>
+means<br/>
+that the autoscaler chooses the policy that affects the smallest number of Pods:<br/>
+behavior<br/>
+:<br/>
+scaleDown<br/>
+:<br/>
+policies<br/>
+:<br/>
+-<br/>
+type<br/>
+:<br/>
+Percent<br/>
+value<br/>
+:<br/>
+10<br/>
+periodSeconds<br/>
+:<br/>
+60<br/>
+-<br/>
+type<br/>
+:<br/>
+Pods<br/>
+value<br/>
+:<br/>
+5<br/>
+periodSeconds<br/>
+:<br/>
+60<br/>
+selectPolicy<br/>
+:<br/>
+Min<br/>
+Example: disable scale down<br/>
+The<br/>
+selectPolicy<br/>
+value of<br/>
+Disabled<br/>
+turns off scaling the given direction.<br/>
+So to prevent downscaling the following policy would be used:<br/>
+behavior<br/>
+:<br/>
+scaleDown<br/>
+:<br/>
+selectPolicy<br/>
+:<br/>
+Disabled<br/>
+Support for HorizontalPodAutoscaler in kubectl<br/>
+HorizontalPodAutoscaler, like every API resource, is supported in a standard way by<br/>
+kubectl<br/>
+.<br/>
+You can create a new autoscaler using<br/>
+kubectl create<br/>
+command.<br/>
+You can list autoscalers by<br/>
+kubectl get hpa<br/>
+or get detailed description by<br/>
+kubectl describe hpa<br/>
+.<br/>
+Finally, you can delete an autoscaler using<br/>
+kubectl delete hpa<br/>
+.<br/>
+In addition, there is a special<br/>
+kubectl autoscale<br/>
+command for creating a HorizontalPodAutoscaler object.<br/>
+For instance, executing<br/>
+kubectl autoscale rs foo --min=2 --max=5 --cpu=80%<br/>
+will create an autoscaler for ReplicaSet<br/>
+foo<br/>
+, with target CPU utilization set to<br/>
+80%<br/>
+and the number of replicas between 2 and 5.<br/>
+Implicit maintenance-mode deactivation<br/>
+You can implicitly deactivate the HPA for a target without the<br/>
+need to change the HPA configuration itself. If the target's desired replica count<br/>
+is set to 0, and the HPA's minimum replica count is greater than 0, the HPA<br/>
+stops adjusting the target (and sets the<br/>
+ScalingActive<br/>
+Condition on itself<br/>
+to<br/>
+false<br/>
+) until you reactivate it by manually adjusting the target's desired<br/>
+replica count or HPA's minimum replica count.<br/>
+Migrating Deployments and StatefulSets to horizontal autoscaling<br/>
+When an HPA is enabled, it is recommended that the value of<br/>
+spec.replicas<br/>
+of<br/>
+the Deployment and / or StatefulSet be removed from their<br/>
+manifest(s)<br/>
+. If this isn't done, any time<br/>
+a change to that object is applied, for example via<br/>
+kubectl apply -f deployment.yaml<br/>
+, this will instruct Kubernetes to scale the current number of Pods<br/>
+to the value of the<br/>
+spec.replicas<br/>
+key. This may not be<br/>
+desired and could be troublesome when an HPA is active, resulting in thrashing or flapping behavior.<br/>
+Keep in mind that the removal of<br/>
+spec.replicas<br/>
+may incur a one-time<br/>
+degradation of Pod counts as the default value of this key is 1 (reference<br/>
+Deployment Replicas<br/>
+).<br/>
+Upon the update, all Pods except 1 will begin their termination procedures. Any<br/>
+deployment application afterwards will behave as normal and respect a rolling<br/>
+update configuration as desired. You can avoid this degradation by choosing one of the following two<br/>
+methods based on how you are modifying your deployments:<br/>
+Client Side Apply (this is the default)<br/>
+Server Side Apply<br/>
+kubectl apply edit-last-applied deployment/<deployment_name><br/>
+In the editor, remove<br/>
+spec.replicas<br/>
+. When you save and exit the editor,<br/>
+kubectl<br/>
+applies the update. No changes to Pod counts happen at this step.<br/>
+You can now remove<br/>
+spec.replicas<br/>
+from the manifest. If you use source code management,<br/>
+also commit your changes or take whatever other steps for revising the source code<br/>
+are appropriate for how you track updates.<br/>
+From here on out you can run<br/>
+kubectl apply -f deployment.yaml<br/>
+When using the<br/>
+Server-Side Apply<br/>
+you can follow the<br/>
+transferring ownership<br/>
+guidelines, which cover this exact use case.<br/>
+What's next<br/>
+If you configure autoscaling in your cluster, you may also want to consider using<br/>
+node autoscaling<br/>
+to ensure you are running the right number of nodes.<br/>
+You can also read more about<br/>
+vertical<br/>
+Pod autoscaling<br/>
+.<br/>
+For more information on HorizontalPodAutoscaler:<br/>
+Read a<br/>
+walkthrough example<br/>
+for horizontal pod autoscaling.<br/>
+Read documentation for<br/>
+kubectl autoscale<br/>
+.<br/>
+If you would like to write your own custom metrics adapter, check out the<br/>
+boilerplate<br/>
+to get started.<br/>
+Read the<br/>
+API reference<br/>
+for HorizontalPodAutoscaler.<br/>
+Feedback<br/>
+Was this page helpful?<br/>
+Yes<br/>
+No<br/>
+Thanks for the feedback. If you have a specific, answerable question about how to use Kubernetes, ask it on<br/>
+Stack Overflow<br/>
+.<br/>
+Open an issue in the<br/>
+GitHub Repository<br/>
+if you want to<br/>
+report a problem<br/>
+or<br/>
+suggest an improvement<br/>
+.<br/>
+Last modified March 15, 2026 at 3:21 PM PST:<br/>
+fix: replace deprecated argument `--cpu-percent` with `--cpu` (af93a0a732)</p>
+</body>
+</html>

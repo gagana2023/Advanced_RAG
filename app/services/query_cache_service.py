@@ -15,8 +15,14 @@ logger = logging.getLogger(__name__)
 
 class QueryCacheService:
     _TIERS = ("intent", "rag_answer", "sql_gen", "sql_result", "embedding")
+    # Redis key namespaces, which differ from tier names where a key format is versioned.
+    _REDIS_PREFIXES = ("intent", "rag_answer", "sql_gen", "sql_result:v2", "embedding")
 
     def __init__(self):
+        # The eval harness turns this off so every profile pays the same cold
+        # path: otherwise the first profile run warms the embedding cache and
+        # every later profile looks faster than it is.
+        self.enabled = True
         self._redis_client: Any | None = self._build_redis_client()
         self._memory_store: dict[str, tuple[float, str]] = {}
         self._stats: dict[str, dict[str, int]] = {
@@ -62,6 +68,8 @@ class QueryCacheService:
             self._stats[tier][field] += 1
 
     def _get(self, tier: str, key: str) -> str | None:
+        if not self.enabled:
+            return None
         if self._redis_client is not None:
             try:
                 value = self._redis_client.get(key)
@@ -85,6 +93,8 @@ class QueryCacheService:
         return value
 
     def _set(self, tier: str, key: str, value: str, ttl_seconds: int) -> None:
+        if not self.enabled:
+            return
         self._record(tier, "sets")
         if self._redis_client is not None:
             try:
@@ -154,11 +164,18 @@ class QueryCacheService:
             settings.cache_ttl_sql_result,
         )
 
-    def embedding_key(self, text: str) -> str:
-        return self._key("embedding", text)
+    def embedding_key(self, text: str, model: str) -> str:
+        """Namespace embedding entries by model.
 
-    def get_embedding(self, text: str) -> list[float] | None:
-        value = self._get("embedding", self.embedding_key(text))
+        Without the model in the hash, switching EMBEDDING_MODEL would serve
+        vectors of the old dimensionality out of a 7-day cache — they would be
+        rejected by Qdrant at upsert or, worse, silently searched against a
+        collection built from a different model.
+        """
+        return self._key("embedding", f"{model}::{text}")
+
+    def get_embedding(self, text: str, model: str) -> list[float] | None:
+        value = self._get("embedding", self.embedding_key(text, model))
         if value is None:
             return None
         try:
@@ -169,10 +186,10 @@ class QueryCacheService:
             logger.exception("Invalid embedding cache payload")
         return None
 
-    def set_embedding(self, text: str, vector: list[float]) -> None:
+    def set_embedding(self, text: str, vector: list[float], model: str) -> None:
         self._set(
             "embedding",
-            self.embedding_key(text),
+            self.embedding_key(text, model),
             json.dumps(vector),
             settings.cache_ttl_embeddings,
         )
@@ -198,18 +215,26 @@ class QueryCacheService:
         """Clear all caches (Redis + in-memory) and reset stats."""
         cleared: list[str] = []
 
-        # Clear Redis
+        # Clear Redis, one key namespace at a time (no FLUSHDB on Upstash).
         if self._redis_client is not None:
+            deleted = 0
             try:
-                # Upstash Redis doesn't support FLUSHDB via the python client
-                # So we delete by pattern for each namespace
-                for prefix in ("intent", "rag_answer", "sql_gen", "sql_result:v2", "embedding"):
-                    # Note: upstash-redis doesn't support KEYS/SCAN well
-                    # We just track that we attempted it
-                    pass
-                cleared.append("redis")
+                for prefix in self._REDIS_PREFIXES:
+                    cursor: Any = 0
+                    while True:
+                        cursor, keys = self._redis_client.scan(
+                            cursor, match=f"{prefix}:*", count=200
+                        )
+                        if keys:
+                            self._redis_client.delete(*keys)
+                            deleted += len(keys)
+                        if str(cursor) == "0":
+                            break
+                cleared.append(f"redis ({deleted} keys)")
             except Exception:
+                # Report the failure rather than claiming a flush that did not happen.
                 logger.exception("Redis clear failed")
+                cleared.append("redis (failed)")
 
         # Clear in-memory store
         with self._lock:

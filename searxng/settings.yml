@@ -1,0 +1,49 @@
+# Minimal SearxNG config for the local web-search fallback.
+# Merged over the image defaults (use_default_settings), so only the values the
+# app actually depends on are pinned here.
+# Engine set pinned deliberately. The image defaults (google, duckduckgo,
+# brave, startpage) all block this instance — CAPTCHA, "access denied" or
+# rate-limit suspension — so a stock config returns zero results for every
+# query and CRAG's web fallback silently degrades to nothing. Bing is the one
+# default engine that answers from here; keep_only also cuts request latency,
+# since SearxNG waits on every enabled engine and web_search.py gives up at 10s.
+use_default_settings: true
+
+server:
+  # Local-only instance. Not a secret, and not reachable off the host.
+  secret_key: "adv-rag-local-development-only"
+  # The bot limiter rejects non-browser clients, which is every request the app
+  # makes. It must stay off for programmatic JSON search to work.
+  limiter: false
+  image_proxy: false
+
+search:
+  # JSON is NOT enabled by default; without it /search returns an HTML error
+  # page and app/services/web_search.py gets nothing it can parse.
+  formats:
+    - html
+    - json
+  safe_search: 1
+  autocomplete: ""
+  default_lang: "en"
+
+ui:
+  infinite_scroll: false
+
+# The image's default general-search engines all block this instance — Google
+# "access denied", DuckDuckGo and Startpage CAPTCHA, Brave rate-limit suspension
+# — so a stock config returns zero results for every query and CRAG's web
+# fallback degrades to nothing without ever erroring. Bing is the one that
+# answers from here. Disabling the others also cuts latency, since SearxNG waits
+# on every enabled engine while web_search.py gives up at 10s.
+engines:
+  - name: google
+    disabled: true
+  - name: duckduckgo
+    disabled: true
+  - name: brave
+    disabled: true
+  - name: startpage
+    disabled: true
+  - name: bing
+    disabled: false

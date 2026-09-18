@@ -1,0 +1,11 @@
+# Eval judge model. Same context-window reasoning as Modelfile.qwen: Ollama
+# defaults num_ctx to 2048-4096 and silently truncates oversized prompts.
+# Ragas judge prompts (faithfulness claim decomposition, context_recall
+# classification, etc.) include the question, answer, all retrieved contexts,
+# and the reference keywords together -- comparable in size to the app's own
+# RAG prompt budget, so this needs the same fix.
+#
+#   ollama pull qwen2.5:14b-instruct
+#   ollama create adv-rag-judge -f ollama/Modelfile.qwen-judge
+FROM qwen2.5:14b-instruct
+PARAMETER num_ctx 8192

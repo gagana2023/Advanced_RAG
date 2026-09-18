@@ -1,0 +1,1812 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <title>Concepts › Workloads › Pods › Pod Lifecycle</title>
+</head>
+<body>
+  <h1>Concepts › Workloads › Pods › Pod Lifecycle</h1>
+  <p>Pod Lifecycle | Kubernetes<br/>
+Pod Lifecycle<br/>
+This page describes the lifecycle of a Pod. Pods follow a defined lifecycle, starting<br/>
+in the<br/>
+Pending<br/>
+phase<br/>
+, moving through<br/>
+Running<br/>
+if at least one<br/>
+of its primary containers starts OK, and then through either the<br/>
+Succeeded<br/>
+or<br/>
+Failed<br/>
+phases depending on whether any container in the Pod terminated in failure.<br/>
+While a Pod runs, the kubelet manages containers and translates the Pod's spec<br/>
+for the container runtime. The kubelet also manages executing<br/>
+probes<br/>
+that track the health of your application.<br/>
+Like individual application containers, Pods are considered to be relatively<br/>
+ephemeral (rather than durable) entities. Pods are created, assigned a unique<br/>
+ID (<br/>
+UID<br/>
+), and scheduled<br/>
+to run on nodes where they remain until termination (according to restart policy) or<br/>
+deletion.<br/>
+If a<br/>
+Node<br/>
+dies, the Pods running on (or scheduled<br/>
+to run on) that node are<br/>
+marked for deletion<br/>
+. The control<br/>
+plane marks the Pods for removal after a timeout period.<br/>
+Pod lifetime<br/>
+While a Pod is running, the kubelet is able to restart containers to handle<br/>
+some kind of faults. Within a Pod, Kubernetes tracks different container<br/>
+states<br/>
+and determines what action to take to make the Pod<br/>
+healthy again. This is done in a<br/>
+polling<br/>
+loop<br/>
+that periodically reconciles the<br/>
+desired state (a Pod spec) with the actual state of the running containers.<br/>
+In the Kubernetes API, Pods have both a specification and an actual status. The<br/>
+status for a Pod object consists of a set of<br/>
+Pod conditions<br/>
+.<br/>
+You can also inject<br/>
+custom readiness information<br/>
+into the<br/>
+condition data for a Pod, if that is useful to your application.<br/>
+Pods are only<br/>
+scheduled<br/>
+once in their lifetime;<br/>
+assigning a Pod to a specific node is called<br/>
+binding<br/>
+, and the process of selecting<br/>
+which node to use is called<br/>
+scheduling<br/>
+.<br/>
+Once a Pod has been scheduled and is bound to a node, Kubernetes tries<br/>
+to run that Pod on the node. The Pod runs on that node until it stops, or until the Pod<br/>
+is<br/>
+terminated<br/>
+; if Kubernetes isn't able to start the Pod on the selected<br/>
+node (for example, if the node crashes before the Pod starts), then that particular Pod<br/>
+never starts.<br/>
+You can use<br/>
+Pod Scheduling Readiness<br/>
+to delay scheduling for a Pod until all its<br/>
+scheduling gates<br/>
+are removed. For example,<br/>
+you might want to define a set of Pods but only trigger scheduling once all the Pods<br/>
+have been created.<br/>
+Pods and fault recovery<br/>
+If one of the containers in the Pod fails, then Kubernetes may try to restart that<br/>
+specific container.<br/>
+Read<br/>
+How Pods handle problems with containers<br/>
+to learn more.<br/>
+Pods can however fail in a way that the cluster cannot recover from, and in that case<br/>
+Kubernetes does not attempt to heal the Pod further; instead, Kubernetes deletes the<br/>
+Pod and relies on other components to provide automatic healing.<br/>
+If a Pod is scheduled to a<br/>
+node<br/>
+and that<br/>
+node then fails, the Pod is treated as unhealthy and Kubernetes eventually deletes the Pod.<br/>
+A Pod won't survive an<br/>
+eviction<br/>
+due to<br/>
+a lack of resources or Node maintenance.<br/>
+Kubernetes uses a higher-level abstraction, called a<br/>
+controller<br/>
+, that handles the work of<br/>
+managing the relatively disposable Pod instances.<br/>
+A given Pod (as defined by a UID) is never "rescheduled" to a different node; instead,<br/>
+that Pod can be replaced by a new, near-identical Pod. If you make a replacement Pod, it can<br/>
+even have same name (as in<br/>
+.metadata.name<br/>
+) that the old Pod had, but the replacement<br/>
+would have a different<br/>
+.metadata.uid<br/>
+from the old Pod.<br/>
+Kubernetes does not guarantee that a replacement for an existing Pod would be scheduled to<br/>
+the same node as the old Pod that was being replaced.<br/>
+Associated lifetimes<br/>
+When something is said to have the same lifetime as a Pod, such as a<br/>
+volume<br/>
+,<br/>
+that means that the thing exists as long as that specific Pod (with that exact UID)<br/>
+exists. If that Pod is deleted for any reason, and even if an identical replacement<br/>
+is created, the related thing (a volume, in this example) is also destroyed and<br/>
+created anew.<br/>
+Figure 1.<br/>
+A multi-container Pod that contains a file puller<br/>
+sidecar<br/>
+and a web server. The Pod uses an<br/>
+ephemeral<br/>
+emptyDir<br/>
+volume<br/>
+for shared storage between the containers.<br/>
+Pod phase<br/>
+A Pod's<br/>
+status<br/>
+field is a<br/>
+PodStatus<br/>
+object, which has a<br/>
+phase<br/>
+field.<br/>
+The phase of a Pod is a simple, high-level summary of where the Pod is in its<br/>
+lifecycle. The phase is not intended to be a comprehensive rollup of observations<br/>
+of container or Pod state, nor is it intended to be a comprehensive state machine.<br/>
+The number and meanings of Pod phase values are tightly guarded.<br/>
+Other than what is documented here, nothing should be assumed about Pods that<br/>
+have a given<br/>
+phase<br/>
+value.<br/>
+Here are the possible values for<br/>
+phase<br/>
+:<br/>
+Value<br/>
+Description<br/>
+Pending<br/>
+The Pod has been accepted by the Kubernetes cluster, but one or more of the containers has not been set up and made ready to run. This includes time a Pod spends waiting to be scheduled as well as the time spent downloading container images over the network.<br/>
+Running<br/>
+The Pod has been bound to a node, and all of the containers have been created. At least one container is still running, or is in the process of starting or restarting.<br/>
+Succeeded<br/>
+All containers in the Pod have terminated in success, and will not be restarted.<br/>
+Failed<br/>
+All containers in the Pod have terminated, and at least one container has terminated in failure. That is, the container either exited with non-zero status or was terminated by the system, and is not set for automatic restarting.<br/>
+Unknown<br/>
+For some reason the state of the Pod could not be obtained. This phase typically occurs due to an error in communicating with the node where the Pod should be running.<br/>
+Note:<br/>
+When a pod is failing to start repeatedly,<br/>
+CrashLoopBackOff<br/>
+may appear in the<br/>
+Status<br/>
+field of some kubectl commands.<br/>
+Similarly, when a pod is being deleted,<br/>
+Terminating<br/>
+may appear in the<br/>
+Status<br/>
+field of some kubectl commands.<br/>
+Make sure not to confuse<br/>
+Status<br/>
+, a kubectl display field for user intuition, with the pod's<br/>
+phase<br/>
+.<br/>
+Pod phase is an explicit part of the Kubernetes data model and of the<br/>
+Pod API<br/>
+.<br/>
+NAMESPACE               NAME               READY   STATUS             RESTARTS   AGE<br/>
+alessandras-namespace   alessandras-pod    0/1     CrashLoopBackOff   200        2d9h<br/>
+A Pod is granted a term to terminate gracefully, which defaults to 30 seconds.<br/>
+You can use the flag<br/>
+--force<br/>
+to<br/>
+terminate a Pod by force<br/>
+.<br/>
+Since Kubernetes 1.27, the kubelet transitions deleted Pods to a terminal phase<br/>
+(<br/>
+Failed<br/>
+or<br/>
+Succeeded<br/>
+depending on the exit statuses of the pod containers)<br/>
+before their deletion from the API server, with two exceptions:<br/>
+static Pods<br/>
+(which are<br/>
+managed directly by the kubelet and represented by<br/>
+mirror Pods<br/>
+)<br/>
+force-deleted<br/>
+Pods<br/>
+without a finalizer<br/>
+If a node dies or is disconnected from the rest of the cluster, Kubernetes<br/>
+applies a policy for setting the<br/>
+phase<br/>
+of all Pods on the lost node to Failed.<br/>
+Container states<br/>
+As well as the<br/>
+phase<br/>
+of the Pod overall, Kubernetes tracks the state of<br/>
+each container inside a Pod. You can use<br/>
+container lifecycle hooks<br/>
+to<br/>
+trigger events to run at certain points in a container's lifecycle.<br/>
+Once the<br/>
+scheduler<br/>
+assigns a Pod to a Node, the kubelet starts creating containers for that Pod<br/>
+using a<br/>
+container runtime<br/>
+.<br/>
+There are three possible container states:<br/>
+Waiting<br/>
+,<br/>
+Running<br/>
+, and<br/>
+Terminated<br/>
+.<br/>
+To check the state of a Pod's containers, you can use<br/>
+kubectl describe pod <name-of-pod><br/>
+. The output shows the state for each container<br/>
+within that Pod.<br/>
+Each state has a specific meaning:<br/>
+Waiting<br/>
+If a container is not in either the<br/>
+Running<br/>
+or<br/>
+Terminated<br/>
+state, it is<br/>
+Waiting<br/>
+.<br/>
+A container in the<br/>
+Waiting<br/>
+state is still running the operations it requires in<br/>
+order to complete start up: for example, pulling the container image from a container<br/>
+image registry, or applying<br/>
+Secret<br/>
+data.<br/>
+When you use<br/>
+kubectl<br/>
+to query a Pod with a container that is<br/>
+Waiting<br/>
+, you also see<br/>
+a Reason field to summarize why the container is in that state.<br/>
+Running<br/>
+The<br/>
+Running<br/>
+status indicates that a container is executing without issues. If there<br/>
+was a<br/>
+postStart<br/>
+hook configured, it has already executed and finished. When you use<br/>
+kubectl<br/>
+to query a Pod with a container that is<br/>
+Running<br/>
+, you also see information<br/>
+about when the container entered the<br/>
+Running<br/>
+state.<br/>
+Terminated<br/>
+A container in the<br/>
+Terminated<br/>
+state began execution and then either ran to<br/>
+completion or failed for some reason. When you use<br/>
+kubectl<br/>
+to query a Pod with<br/>
+a container that is<br/>
+Terminated<br/>
+, you see a reason, an exit code, and the start and<br/>
+finish time for that container's period of execution.<br/>
+If a container has a<br/>
+preStop<br/>
+hook configured, this hook runs before the container enters<br/>
+the<br/>
+Terminated<br/>
+state.<br/>
+How Pods handle problems with containers<br/>
+Kubernetes manages container failures within Pods using a<br/>
+restartPolicy<br/>
+defined<br/>
+in the Pod<br/>
+spec<br/>
+. This policy determines how Kubernetes reacts to containers exiting due to errors<br/>
+or other reasons, which falls in the following sequence:<br/>
+Initial crash<br/>
+: Kubernetes attempts an immediate restart based on the Pod<br/>
+restartPolicy<br/>
+.<br/>
+Repeated crashes<br/>
+: After the initial crash Kubernetes applies an exponential<br/>
+backoff delay for subsequent restarts, described in<br/>
+restartPolicy<br/>
+.<br/>
+This prevents rapid, repeated restart attempts from overloading the system.<br/>
+CrashLoopBackOff state<br/>
+: This indicates that the backoff delay mechanism is currently<br/>
+in effect for a given container that is in a crash loop, failing and restarting repeatedly.<br/>
+Backoff reset<br/>
+: If a container runs successfully for a certain duration<br/>
+(e.g., 10 minutes), Kubernetes resets the backoff delay, treating any new crash<br/>
+as the first one.<br/>
+In practice, a<br/>
+CrashLoopBackOff<br/>
+is a condition or event that might be seen as output<br/>
+from the<br/>
+kubectl<br/>
+command, while describing or listing Pods, when a container in the Pod<br/>
+fails to start properly and then continually tries and fails in a loop.<br/>
+In other words, when a container enters the crash loop, Kubernetes applies the<br/>
+exponential backoff delay mentioned in the<br/>
+Container restart policy<br/>
+.<br/>
+This mechanism prevents a faulty container from overwhelming the system with continuous<br/>
+failed start attempts.<br/>
+The<br/>
+CrashLoopBackOff<br/>
+can be caused by issues like the following:<br/>
+Application errors that cause the container to exit.<br/>
+Configuration errors, such as incorrect environment variables or missing<br/>
+configuration files.<br/>
+Resource constraints, where the container might not have enough memory or CPU<br/>
+to start properly.<br/>
+Health checks failing if the application doesn't start serving within the<br/>
+expected time.<br/>
+Container liveness probes or startup probes returning a<br/>
+Failure<br/>
+result<br/>
+as mentioned in the<br/>
+probes section<br/>
+.<br/>
+To investigate the root cause of a<br/>
+CrashLoopBackOff<br/>
+issue, a user can:<br/>
+Check logs<br/>
+: Use<br/>
+kubectl logs <name-of-pod><br/>
+to check the logs of the container.<br/>
+This is often the most direct way to diagnose the issue causing the crashes.<br/>
+Inspect events<br/>
+: Use<br/>
+kubectl describe pod <name-of-pod><br/>
+to see events<br/>
+for the Pod, which can provide hints about configuration or resource issues.<br/>
+Review configuration<br/>
+: Ensure that the Pod configuration, including<br/>
+environment variables and mounted volumes, is correct and that all required<br/>
+external resources are available.<br/>
+Check resource limits<br/>
+: Make sure that the container has enough CPU<br/>
+and memory allocated. Sometimes, increasing the resources in the Pod definition<br/>
+can resolve the issue.<br/>
+Debug application<br/>
+: There might exist bugs or misconfigurations in the<br/>
+application code. Running this container image locally or in a development<br/>
+environment can help diagnose application specific issues.<br/>
+Container restarts<br/>
+When a container in your Pod stops, or experiences failure, Kubernetes can restart it.<br/>
+A restart isn't always appropriate; for example,<br/>
+init containers<br/>
+run only once (if successful),<br/>
+during Pod startup.<br/>
+You can configure restarts as a policy that applies to all Pods, or using container-level configuration (for example: when you define a<br/>
+sidecar container<br/>
+) or define container-level override.<br/>
+Container restarts and resilience<br/>
+The Kubernetes project recommends following cloud-native principles, including resilient<br/>
+design that accounts for unannounced or arbitrary restarts. You can achieve this either<br/>
+by failing the Pod and relying on automatic<br/>
+replacement<br/>
+, or you can design for container-level resilience.<br/>
+Either approach helps to ensure that your overall workload remains available despite<br/>
+partial failure.<br/>
+Pod-level container restart policy<br/>
+The<br/>
+spec<br/>
+of a Pod has a<br/>
+restartPolicy<br/>
+field with possible values Always, OnFailure,<br/>
+and Never. The default value is Always.<br/>
+The<br/>
+restartPolicy<br/>
+for a Pod applies to<br/>
+app containers<br/>
+in the Pod and to regular<br/>
+init containers<br/>
+.<br/>
+Sidecar containers<br/>
+ignore the Pod-level<br/>
+restartPolicy<br/>
+field: in Kubernetes, a sidecar is defined as an<br/>
+entry inside<br/>
+initContainers<br/>
+that has its container-level<br/>
+restartPolicy<br/>
+set to<br/>
+Always<br/>
+.<br/>
+For init containers that exit with an error, the kubelet restarts the init container if<br/>
+the Pod level<br/>
+restartPolicy<br/>
+is either<br/>
+OnFailure<br/>
+or<br/>
+Always<br/>
+:<br/>
+Always<br/>
+: Automatically restarts the container after any termination.<br/>
+OnFailure<br/>
+: Only restarts the container if it exits with an error (non-zero exit status).<br/>
+Never<br/>
+: Does not automatically restart the terminated container.<br/>
+Restart behavior comparison<br/>
+The following table shows how containers behave under different restart policies and exit codes:<br/>
+Exit Code<br/>
+restartPolicy: Always<br/>
+restartPolicy: OnFailure<br/>
+restartPolicy: Never<br/>
+Sidecar Containers<br/>
+0 (Success)<br/>
+Restarts<br/>
+Does not restart<br/>
+Does not restart<br/>
+Always restarts<br/>
+Non-zero (Failure)<br/>
+Restarts<br/>
+Restarts<br/>
+Does not restart<br/>
+Always restarts<br/>
+Note:<br/>
+The restart behavior is particularly important when choosing between Deployments and Jobs:<br/>
+Deployments<br/>
+typically use<br/>
+restartPolicy: Always<br/>
+(the only allowed value) to keep applications running continuously<br/>
+Jobs<br/>
+commonly use<br/>
+restartPolicy: OnFailure<br/>
+or<br/>
+restartPolicy: Never<br/>
+to handle batch processing tasks appropriately<br/>
+Sidecar containers<br/>
+are init containers that always restart regardless of the Pod's<br/>
+restartPolicy<br/>
+because they have their own container-level<br/>
+restartPolicy: Always<br/>
+Example scenarios<br/>
+Here are concrete examples demonstrating the different restart behaviors:<br/>
+Example 1: Web server with<br/>
+restartPolicy: Always<br/>
+(typical for Deployments)<br/>
+apiVersion<br/>
+:<br/>
+v1<br/>
+kind<br/>
+:<br/>
+Pod<br/>
+metadata<br/>
+:<br/>
+name<br/>
+:<br/>
+web-server<br/>
+spec<br/>
+:<br/>
+restartPolicy<br/>
+:<br/>
+Always<br/>
+# Container restarts regardless of exit code<br/>
+containers<br/>
+:<br/>
+-<br/>
+name<br/>
+:<br/>
+nginx<br/>
+image<br/>
+:<br/>
+nginx:1.14.2<br/>
+# If this container crashes or exits for any reason, it will be restarted<br/>
+Example 2: Batch job with<br/>
+restartPolicy: OnFailure<br/>
+apiVersion<br/>
+:<br/>
+batch/v1<br/>
+kind<br/>
+:<br/>
+Job<br/>
+metadata<br/>
+:<br/>
+name<br/>
+:<br/>
+data-processor<br/>
+spec<br/>
+:<br/>
+template<br/>
+:<br/>
+spec<br/>
+:<br/>
+restartPolicy<br/>
+:<br/>
+OnFailure<br/>
+# Only restart on non-zero exit codes<br/>
+containers<br/>
+:<br/>
+-<br/>
+name<br/>
+:<br/>
+processor<br/>
+image<br/>
+:<br/>
+busybox:1.28<br/>
+command<br/>
+:<br/>
+[<br/>
+'sh'<br/>
+,<br/>
+'-c'<br/>
+,<br/>
+'echo "Processing data..."; exit 0'<br/>
+]<br/>
+# Exit code 0: Job completes successfully, no restart<br/>
+# Exit code 1+: Container restarts to retry the task<br/>
+Example 3: One-time task with<br/>
+restartPolicy: Never<br/>
+apiVersion<br/>
+:<br/>
+v1<br/>
+kind<br/>
+:<br/>
+Pod<br/>
+metadata<br/>
+:<br/>
+name<br/>
+:<br/>
+migration-task<br/>
+spec<br/>
+:<br/>
+restartPolicy<br/>
+:<br/>
+Never<br/>
+# Never restart, regardless of exit code<br/>
+containers<br/>
+:<br/>
+-<br/>
+name<br/>
+:<br/>
+migrate<br/>
+image<br/>
+:<br/>
+busybox:1.28<br/>
+command<br/>
+:<br/>
+[<br/>
+'sh'<br/>
+,<br/>
+'-c'<br/>
+,<br/>
+'echo "Running migration..."; exit 1'<br/>
+]<br/>
+# Even with exit code 1 (failure), the container will not restart<br/>
+# The Pod will remain in Failed state<br/>
+Sidecar containers and restart policies<br/>
+Sidecar containers<br/>
+have special restart behavior that differs from regular app containers:<br/>
+Sidecar containers ignore Pod-level<br/>
+restartPolicy<br/>
+: They use their own container-level<br/>
+restartPolicy<br/>
+field, which is always set to<br/>
+Always<br/>
+Independent lifecycle<br/>
+: Sidecar containers can restart independently of the main application container<br/>
+Persistent operation<br/>
+: Sidecar containers remain running throughout the Pod's lifetime to provide supporting services<br/>
+Example: Pod with sidecar container<br/>
+apiVersion<br/>
+:<br/>
+v1<br/>
+kind<br/>
+:<br/>
+Pod<br/>
+metadata<br/>
+:<br/>
+name<br/>
+:<br/>
+app-with-sidecar<br/>
+spec<br/>
+:<br/>
+restartPolicy<br/>
+:<br/>
+OnFailure<br/>
+# Applies to main container only<br/>
+initContainers<br/>
+:<br/>
+-<br/>
+name<br/>
+:<br/>
+logging-sidecar<br/>
+# This is a sidecar container<br/>
+image<br/>
+:<br/>
+fluent/fluent-bit:1.8<br/>
+restartPolicy<br/>
+:<br/>
+Always<br/>
+# Sidecar always restarts regardless of exit code<br/>
+# Provides logging services throughout Pod lifetime<br/>
+containers<br/>
+:<br/>
+-<br/>
+name<br/>
+:<br/>
+main-app<br/>
+# This follows Pod-level restartPolicy<br/>
+image<br/>
+:<br/>
+nginx:1.14.2<br/>
+# Will only restart on failure (non-zero exit) due to Pod's OnFailure policy<br/>
+Note:<br/>
+While the main application container follows the Pod's<br/>
+restartPolicy: OnFailure<br/>
+, the sidecar container will restart regardless of its exit code because sidecar containers always have<br/>
+restartPolicy: Always<br/>
+at the container level.<br/>
+When the kubelet is handling container restarts according to the configured restart<br/>
+policy, that only applies to restarts that make replacement containers inside the<br/>
+same Pod and running on the same node. After containers in a Pod exit, the kubelet<br/>
+restarts them with an exponential backoff delay (10s, 20s, 40s, …), that is capped at<br/>
+300 seconds (5 minutes). Once a container has executed for 10 minutes without any<br/>
+problems, the kubelet resets the restart backoff timer for that container.<br/>
+Sidecar containers and Pod lifecycle<br/>
+explains the behaviour of<br/>
+init containers<br/>
+when specify<br/>
+restartPolicy<br/>
+field on it.<br/>
+Individual container restart policy and rules<br/>
+FEATURE STATE:<br/>
+Kubernetes v1.35 [beta]<br/>
+(enabled by default)<br/>
+If your cluster has the feature gate<br/>
+ContainerRestartRules<br/>
+enabled, you can specify<br/>
+restartPolicy<br/>
+and<br/>
+restartPolicyRules<br/>
+on<br/>
+individual containers<br/>
+to override the Pod<br/>
+restart policy. Container restart policy and rules applies to<br/>
+app containers<br/>
+in the Pod and to regular<br/>
+init containers<br/>
+.<br/>
+A Kubernetes-native<br/>
+sidecar container<br/>
+has its container-level<br/>
+restartPolicy<br/>
+set to<br/>
+Always<br/>
+.<br/>
+The container restarts will follow the same exponential backoff as pod restart policy described above.<br/>
+Supported container restart policies:<br/>
+Always<br/>
+: Automatically restarts the container after any termination.<br/>
+OnFailure<br/>
+: Only restarts the container if it exits with an error (non-zero exit status).<br/>
+Never<br/>
+: Does not automatically restart the terminated container.<br/>
+Additionally,<br/>
+individual containers<br/>
+can specify<br/>
+restartPolicyRules<br/>
+. If the<br/>
+restartPolicyRules<br/>
+field is specified, then container<br/>
+restartPolicy<br/>
+must<br/>
+also be specified. The<br/>
+restartPolicyRules<br/>
+define a list of rules to apply on container exit. Each rule will consist of a condition<br/>
+and an action. The supported condition is<br/>
+exitCodes<br/>
+, which compares the exit code of the container<br/>
+with a list of given values. The supported action is<br/>
+Restart<br/>
+, which means the container will be<br/>
+restarted. The rules will be evaluated in order. On the first match, the action will be applied.<br/>
+If none of the rules’ conditions matched, Kubernetes fallback to container’s configured<br/>
+restartPolicy<br/>
+.<br/>
+For example, a Pod with OnFailure restart policy that have a<br/>
+try-once<br/>
+container. This allows<br/>
+Pod to only restart certain containers:<br/>
+apiVersion<br/>
+:<br/>
+v1<br/>
+kind<br/>
+:<br/>
+Pod<br/>
+metadata<br/>
+:<br/>
+name<br/>
+:<br/>
+on<br/>
+-<br/>
+failure-pod<br/>
+spec<br/>
+:<br/>
+restartPolicy<br/>
+:<br/>
+OnFailure<br/>
+containers<br/>
+:<br/>
+-<br/>
+name<br/>
+:<br/>
+try-once-container<br/>
+# This container will run only once because the restartPolicy is Never.<br/>
+image<br/>
+:<br/>
+registry.k8s.io/busybox:1.27.2<br/>
+command<br/>
+:<br/>
+[<br/>
+'sh'<br/>
+,<br/>
+'-c'<br/>
+,<br/>
+'echo "Only running once" && sleep 10 && exit 1'<br/>
+]<br/>
+restartPolicy<br/>
+:<br/>
+Never<br/>
+-<br/>
+name<br/>
+:<br/>
+on<br/>
+-<br/>
+failure-container<br/>
+# This container will be restarted on failure.<br/>
+image<br/>
+:<br/>
+registry.k8s.io/busybox:1.27.2<br/>
+command<br/>
+:<br/>
+[<br/>
+'sh'<br/>
+,<br/>
+'-c'<br/>
+,<br/>
+'echo "Keep restarting" && sleep 1800 && exit 1'<br/>
+]<br/>
+A Pod with<br/>
+Always<br/>
+restart policy with an init container that only execute once. If the init<br/>
+container fails, the Pod fails. This allows the Pod to fail if the initialization failed,<br/>
+but also keep running once the initialization succeeds:<br/>
+apiVersion<br/>
+:<br/>
+v1<br/>
+kind<br/>
+:<br/>
+Pod<br/>
+metadata<br/>
+:<br/>
+name<br/>
+:<br/>
+fail-pod-if-init-fails<br/>
+spec<br/>
+:<br/>
+restartPolicy<br/>
+:<br/>
+Always<br/>
+initContainers<br/>
+:<br/>
+-<br/>
+name<br/>
+:<br/>
+init-once<br/>
+# This init container will only try once. If it fails, the pod will fail.<br/>
+image<br/>
+:<br/>
+registry.k8s.io/busybox:1.27.2<br/>
+command<br/>
+:<br/>
+[<br/>
+'sh'<br/>
+,<br/>
+'-c'<br/>
+,<br/>
+'echo "Failing initialization" && sleep 10 && exit 1'<br/>
+]<br/>
+restartPolicy<br/>
+:<br/>
+Never<br/>
+containers<br/>
+:<br/>
+-<br/>
+name<br/>
+:<br/>
+main-container<br/>
+# This container will always be restarted once initialization succeeds.<br/>
+image<br/>
+:<br/>
+registry.k8s.io/busybox:1.27.2<br/>
+command<br/>
+:<br/>
+[<br/>
+'sh'<br/>
+,<br/>
+'-c'<br/>
+,<br/>
+'sleep 1800 && exit 0'<br/>
+]<br/>
+A Pod with Never restart policy with a container that ignores and restarts on specific exit codes.<br/>
+This is useful to differentiate between restartable errors and non-restartable errors:<br/>
+apiVersion<br/>
+:<br/>
+v1<br/>
+kind<br/>
+:<br/>
+Pod<br/>
+metadata<br/>
+:<br/>
+name<br/>
+:<br/>
+restart-on-exit-codes<br/>
+spec<br/>
+:<br/>
+restartPolicy<br/>
+:<br/>
+Never<br/>
+containers<br/>
+:<br/>
+-<br/>
+name<br/>
+:<br/>
+restart-on-exit-codes<br/>
+image<br/>
+:<br/>
+registry.k8s.io/busybox:1.27.2<br/>
+command<br/>
+:<br/>
+[<br/>
+'sh'<br/>
+,<br/>
+'-c'<br/>
+,<br/>
+'sleep 60 && exit 0'<br/>
+]<br/>
+restartPolicy<br/>
+:<br/>
+Never<br/>
+# Container restart policy must be specified if rules are specified<br/>
+restartPolicyRules<br/>
+:<br/>
+# Only restart the container if it exits with code 42<br/>
+-<br/>
+action<br/>
+:<br/>
+Restart<br/>
+exitCodes<br/>
+:<br/>
+operator<br/>
+:<br/>
+In<br/>
+values<br/>
+:<br/>
+[<br/>
+42<br/>
+]<br/>
+Restart rules can be used for many more advanced lifecycle management scenarios. Note, restart rules<br/>
+are affected by the same inconsistencies as the regular restart policy. The kubelet restarts, container<br/>
+runtime garbage collection, intermitted connectivity issues with the control plane may cause the state<br/>
+loss and containers may be re-run even when you expect a container not to be restarted.<br/>
+Restart All Containers<br/>
+FEATURE STATE:<br/>
+Kubernetes v1.36 [beta]<br/>
+(enabled by default)<br/>
+If your cluster has the feature gate<br/>
+RestartAllContainersOnContainerExits<br/>
+enabled, you can specify<br/>
+RestartAllContainers<br/>
+as an action in<br/>
+restartPolicyRules<br/>
+at container level. When a container's exit<br/>
+matches a rule with this action, the entire Pod is terminated and restarted in-place.<br/>
+This "in-place" restart offers a more efficient way to reset a Pod's state compared to full deletion<br/>
+and recreation. This is especially valuable for workloads where rescheduling is costly, such as<br/>
+batch jobs or AI/ML training tasks.<br/>
+How in-place Pod restarts work<br/>
+When a<br/>
+RestartAllContainers<br/>
+action is triggered, the kubelet performs the following steps:<br/>
+Fast Termination<br/>
+: All running containers in the Pod are terminated.<br/>
+The configured<br/>
+terminationGracePeriodSeconds<br/>
+is not respected, and any configured<br/>
+preStop<br/>
+hooks<br/>
+are not executed. This ensures a swift shutdown.<br/>
+Preservation of Pod Resources<br/>
+: The Pod's essential resources are preserved:<br/>
+Pod UID, IP address, and network namespace<br/>
+Pod sandbox and any attached devices<br/>
+All volumes, including<br/>
+emptyDir<br/>
+and mounted volumes<br/>
+Pod Status Update<br/>
+: The Pod's status is updated with a<br/>
+PodRestartInPlace<br/>
+condition set to<br/>
+True<br/>
+.<br/>
+This makes the restart process observable.<br/>
+Full Restart Sequence<br/>
+: Once all containers are terminated, the<br/>
+PodRestartInPlace<br/>
+condition<br/>
+is set to<br/>
+False<br/>
+, and the Pod begins the standard startup process:<br/>
+Init containers are re-run<br/>
+in order.<br/>
+Sidecar and regular containers are started.<br/>
+A key aspect of this feature is that<br/>
+all<br/>
+containers are restarted, including those that<br/>
+previously completed successfully or failed. The<br/>
+RestartAllContainers<br/>
+action overrides<br/>
+any configured container-level or Pod-level<br/>
+restartPolicy<br/>
+.<br/>
+This mechanism is useful in scenarios where a clean slate for all containers is necessary, such as:<br/>
+When an<br/>
+init<br/>
+container sets up an environment that can become corrupted, this feature ensures<br/>
+the setup process is re-executed.<br/>
+A sidecar container can monitor the health of a main application and trigger a full Pod restart<br/>
+if the application enters an unrecoverable state.<br/>
+Consider a workload where a watcher sidecar is responsible for restarting the main application<br/>
+from a known-good state if it encounters an error. The watcher can exit with a specific code<br/>
+to trigger a full, in-place restart of the worker Pod.<br/>
+pods/restart-policy/restart-all-containers.yaml<br/>
+apiVersion<br/>
+:<br/>
+v1<br/>
+kind<br/>
+:<br/>
+Pod<br/>
+metadata<br/>
+:<br/>
+name<br/>
+:<br/>
+ml-worker<br/>
+spec<br/>
+:<br/>
+restartPolicy<br/>
+:<br/>
+Never<br/>
+# The pod itself should not restart unless explicitly told to.<br/>
+initContainers<br/>
+:<br/>
+-<br/>
+name<br/>
+:<br/>
+setup-environment<br/>
+image<br/>
+:<br/>
+registry.k8s.io/busybox:1.27.2<br/>
+command<br/>
+:<br/>
+[<br/>
+'sh'<br/>
+,<br/>
+'-c'<br/>
+,<br/>
+'echo "Setting up environment"'<br/>
+]<br/>
+# This init container runs once to prepare the environment.<br/>
+# It will run again after a RestartAllContainers action.<br/>
+-<br/>
+name<br/>
+:<br/>
+watcher-sidecar<br/>
+image<br/>
+:<br/>
+registry.k8s.io/busybox:1.27.2<br/>
+# In a real-world scenario, this would be a dedicated watcher image.<br/>
+# This command simulates the watcher exiting with a special code.<br/>
+command<br/>
+:<br/>
+[<br/>
+'sh'<br/>
+,<br/>
+'-c'<br/>
+,<br/>
+'sleep 60; exit 88'<br/>
+]<br/>
+restartPolicy<br/>
+:<br/>
+Always<br/>
+restartPolicyRules<br/>
+:<br/>
+-<br/>
+action<br/>
+:<br/>
+RestartAllContainers<br/>
+exitCodes<br/>
+:<br/>
+# Exit code 88 triggers a full pod restart.<br/>
+operator<br/>
+:<br/>
+In<br/>
+values<br/>
+:<br/>
+[<br/>
+88<br/>
+]<br/>
+containers<br/>
+:<br/>
+-<br/>
+name<br/>
+:<br/>
+main-application<br/>
+image<br/>
+:<br/>
+registry.k8s.io/busybox:1.27.2<br/>
+command<br/>
+:<br/>
+[<br/>
+'sh'<br/>
+,<br/>
+'-c'<br/>
+,<br/>
+'echo "Application is running"; sleep 3600'<br/>
+]<br/>
+In this example:<br/>
+The Pod's overall<br/>
+restartPolicy<br/>
+is<br/>
+Never<br/>
+.<br/>
+The<br/>
+watcher-sidecar<br/>
+runs a command and then exits with code<br/>
+88<br/>
+.<br/>
+The exit code matches the rule, triggering the<br/>
+RestartAllContainers<br/>
+action.<br/>
+The entire Pod, including the<br/>
+setup-environment<br/>
+init container and the<br/>
+main-application<br/>
+container,<br/>
+is then restarted in-place. The pod keeps its UID, sandbox, IP, and volumes.<br/>
+Reduced container restart delay<br/>
+FEATURE STATE:<br/>
+Kubernetes v1.33 [alpha]<br/>
+(disabled by default)<br/>
+With the alpha feature gate<br/>
+ReduceDefaultCrashLoopBackOffDecay<br/>
+enabled,<br/>
+container start retries across your cluster will be reduced to begin at 1s<br/>
+(instead of 10s) and increase exponentially by 2x each restart until a maximum<br/>
+delay of 60s (instead of 300s which is 5 minutes).<br/>
+If you use this feature along with the alpha feature<br/>
+KubeletCrashLoopBackOffMax<br/>
+(described below), individual nodes may have<br/>
+different maximum delays.<br/>
+Configurable container restart delay<br/>
+FEATURE STATE:<br/>
+Kubernetes v1.35 [beta]<br/>
+(enabled by default)<br/>
+With the feature gate<br/>
+KubeletCrashLoopBackOffMax<br/>
+enabled, you can<br/>
+reconfigure the maximum delay between container start retries from the default<br/>
+of 300s (5 minutes). This configuration is set per node using kubelet<br/>
+configuration. In your<br/>
+kubelet configuration<br/>
+,<br/>
+under<br/>
+crashLoopBackOff<br/>
+set the<br/>
+maxContainerRestartPeriod<br/>
+field between<br/>
+"1s"<br/>
+and<br/>
+"300s"<br/>
+. As described above in<br/>
+Container restart policy<br/>
+,<br/>
+delays on that node will still start at 10s and increase exponentially by 2x<br/>
+each restart, but will now be capped at your configured maximum. If the<br/>
+maxContainerRestartPeriod<br/>
+you configure is less than the default initial value<br/>
+of 10s, the initial delay will instead be set to the configured maximum.<br/>
+See the following kubelet configuration examples:<br/>
+# container restart delays will start at 10s, increasing<br/>
+# 2x each time they are restarted, to a maximum of 100s<br/>
+kind<br/>
+:<br/>
+KubeletConfiguration<br/>
+crashLoopBackOff<br/>
+:<br/>
+maxContainerRestartPeriod<br/>
+:<br/>
+"100s"<br/>
+# delays between container restarts will always be 2s<br/>
+kind<br/>
+:<br/>
+KubeletConfiguration<br/>
+crashLoopBackOff<br/>
+:<br/>
+maxContainerRestartPeriod<br/>
+:<br/>
+"2s"<br/>
+If you use this feature along with the alpha feature<br/>
+ReduceDefaultCrashLoopBackOffDecay<br/>
+(described above), your cluster defaults<br/>
+for initial backoff and maximum backoff will no longer be 10s and 300s, but 1s<br/>
+and 60s. Per node configuration takes precedence over the defaults set by<br/>
+ReduceDefaultCrashLoopBackOffDecay<br/>
+, even if this would result in a node having<br/>
+a longer maximum backoff than other nodes in the cluster.<br/>
+Pod conditions<br/>
+A Pod has a PodStatus, which has an array of<br/>
+PodConditions<br/>
+through which the Pod has or has not passed. The kubelet manages the following<br/>
+PodConditions:<br/>
+PodScheduled<br/>
+: the Pod has been scheduled to a node.<br/>
+PodReadyToStartContainers<br/>
+: (beta feature; enabled by<br/>
+default<br/>
+) the<br/>
+Pod sandbox has been successfully created, networking configured, storage volumes mounted,<br/>
+and any dynamic resources (if requested) allocated.<br/>
+ContainersReady<br/>
+: all containers in the Pod are ready.<br/>
+Initialized<br/>
+: all<br/>
+init containers<br/>
+have completed successfully.<br/>
+Ready<br/>
+: the Pod is able to serve requests and should be added to the load<br/>
+balancing pools of all matching Services.<br/>
+DisruptionTarget<br/>
+: the pod is about to be terminated due to a disruption (such as preemption, eviction or garbage-collection).<br/>
+PodResizePending<br/>
+: a pod resize was requested but cannot be applied. See<br/>
+Pod resize status<br/>
+.<br/>
+PodResizeInProgress<br/>
+: the pod is in the process of resizing. See<br/>
+Pod resize status<br/>
+.<br/>
+Field name<br/>
+Description<br/>
+type<br/>
+Name of this Pod condition.<br/>
+status<br/>
+Indicates whether that condition is applicable, with possible values "<br/>
+True<br/>
+", "<br/>
+False<br/>
+", or "<br/>
+Unknown<br/>
+".<br/>
+lastProbeTime<br/>
+Timestamp of when the Pod condition was last probed.<br/>
+lastTransitionTime<br/>
+Timestamp for when the Pod last transitioned from one status to another.<br/>
+reason<br/>
+Machine-readable, UpperCamelCase text indicating the reason for the condition's last transition.<br/>
+message<br/>
+Human-readable message indicating details about the last status transition.<br/>
+Pod readiness<br/>
+FEATURE STATE:<br/>
+Kubernetes v1.14 [stable]<br/>
+Your application can inject extra feedback or signals into PodStatus:<br/>
+Pod readiness<br/>
+. To use this, set<br/>
+readinessGates<br/>
+in the Pod's<br/>
+spec<br/>
+to<br/>
+specify a list of additional conditions that the kubelet evaluates for Pod readiness.<br/>
+Readiness gates are determined by the current state of<br/>
+status.condition<br/>
+fields for the Pod. If Kubernetes cannot find such a condition in the<br/>
+status.conditions<br/>
+field of a Pod, the status of the condition<br/>
+is defaulted to "<br/>
+False<br/>
+".<br/>
+Here is an example:<br/>
+kind<br/>
+:<br/>
+Pod<br/>
+...<br/>
+spec<br/>
+:<br/>
+readinessGates<br/>
+:<br/>
+-<br/>
+conditionType<br/>
+:<br/>
+"www.example.com/feature-1"<br/>
+status<br/>
+:<br/>
+conditions<br/>
+:<br/>
+-<br/>
+type<br/>
+:<br/>
+Ready<br/>
+# a built-in PodCondition<br/>
+status<br/>
+:<br/>
+"False"<br/>
+lastProbeTime<br/>
+:<br/>
+null<br/>
+lastTransitionTime<br/>
+:<br/>
+2018-01-01T00:00:00Z<br/>
+-<br/>
+type<br/>
+:<br/>
+"www.example.com/feature-1"<br/>
+# an extra PodCondition<br/>
+status<br/>
+:<br/>
+"False"<br/>
+lastProbeTime<br/>
+:<br/>
+null<br/>
+lastTransitionTime<br/>
+:<br/>
+2018-01-01T00:00:00Z<br/>
+containerStatuses<br/>
+:<br/>
+-<br/>
+containerID<br/>
+:<br/>
+docker://abcd...<br/>
+ready<br/>
+:<br/>
+true<br/>
+...<br/>
+The Pod conditions you add must have names that meet the Kubernetes<br/>
+label key format<br/>
+.<br/>
+Status for Pod readiness<br/>
+The<br/>
+kubectl patch<br/>
+command does not support patching object status.<br/>
+To set these<br/>
+status.conditions<br/>
+for the Pod, applications and<br/>
+operators<br/>
+should use<br/>
+the<br/>
+PATCH<br/>
+action.<br/>
+You can use a<br/>
+Kubernetes client library<br/>
+to<br/>
+write code that sets custom Pod conditions for Pod readiness.<br/>
+For a Pod that uses custom conditions, that Pod is evaluated to be ready<br/>
+only<br/>
+when both the following statements apply:<br/>
+All containers in the Pod are ready.<br/>
+All conditions specified in<br/>
+readinessGates<br/>
+are<br/>
+True<br/>
+.<br/>
+When a Pod's containers are Ready but at least one custom condition is missing or<br/>
+False<br/>
+, the kubelet sets the Pod's<br/>
+condition<br/>
+to<br/>
+ContainersReady<br/>
+.<br/>
+Pod readiness to start containers<br/>
+FEATURE STATE:<br/>
+Kubernetes v1.29 [beta]<br/>
+Note:<br/>
+During its early development, this condition was named<br/>
+PodHasNetwork<br/>
+.<br/>
+After a Pod gets scheduled on a node, it needs to be admitted by the kubelet and<br/>
+to have any required storage volumes mounted. Once these phases are complete,<br/>
+the kubelet works with<br/>
+a container runtime (using<br/>
+Container Runtime Interface (CRI)<br/>
+) to set up a<br/>
+runtime sandbox and configure networking for the Pod. If the Pod uses<br/>
+Dynamic Resource Allocation<br/>
+,<br/>
+those resources are also allocated during this phase.<br/>
+If the<br/>
+PodReadyToStartContainersCondition<br/>
+feature gate<br/>
+is enabled<br/>
+(it is enabled by default for Kubernetes 1.36), the<br/>
+PodReadyToStartContainers<br/>
+condition will be added to the<br/>
+status.conditions<br/>
+field of a Pod.<br/>
+The<br/>
+PodReadyToStartContainers<br/>
+condition is set to<br/>
+False<br/>
+by the kubelet when it detects a<br/>
+Pod does not have a runtime sandbox with networking configured. This occurs in<br/>
+the following scenarios:<br/>
+Early in the lifecycle of the Pod, when the kubelet has not yet begun to set up a sandbox for<br/>
+the Pod using the container runtime.<br/>
+Later in the lifecycle of the Pod, when the Pod sandbox has been destroyed due to either:<br/>
+the node rebooting, without the Pod getting evicted<br/>
+for container runtimes that use virtual machines for isolation, the Pod<br/>
+sandbox virtual machine rebooting, which then requires creating a new sandbox and<br/>
+fresh container network configuration.<br/>
+After sandbox creation, network configuration, volume mounting, and (if requested) dynamic resource<br/>
+allocation are complete, the kubelet sets the<br/>
+PodReadyToStartContainers<br/>
+condition to<br/>
+True<br/>
+.<br/>
+Image pulling and container creation occur after this point.<br/>
+For a Pod with init containers, the kubelet sets the<br/>
+Initialized<br/>
+condition to<br/>
+True<br/>
+after the init containers have successfully completed (which happens<br/>
+after successful sandbox creation and network configuration by the runtime<br/>
+plugin). For a Pod without init containers, the kubelet sets the<br/>
+Initialized<br/>
+condition to<br/>
+True<br/>
+before sandbox creation and network configuration starts.<br/>
+Resizing Pods<br/>
+FEATURE STATE:<br/>
+Kubernetes v1.35 [stable]<br/>
+(enabled by default)<br/>
+FEATURE STATE:<br/>
+Kubernetes v1.36 [beta]<br/>
+(enabled by default)<br/>
+Kubernetes supports changing the CPU and memory resources allocated to Pods<br/>
+after they are created. (For other infrastructure resources, you would need to<br/>
+use different techniques specific to those resources.) There are two main<br/>
+approaches to resizing CPU and memory:<br/>
+In-place Pod resize<br/>
+You can resize a Pod's container-level CPU and memory resources without recreating the Pod.<br/>
+This is also called<br/>
+in-place Pod vertical scaling<br/>
+. This allows you to adjust resource<br/>
+allocation for running containers while potentially avoiding application disruption.<br/>
+If you have specified resources at the pod-level, you can also resize those in-place.<br/>
+For more details, see<br/>
+Resize CPU and Memory Resources assigned to Pods<br/>
+.<br/>
+To perform an in-place resize, you update the Pod's desired state using the<br/>
+/resize<br/>
+subresource. The kubelet then attempts to apply the new resource values to the running<br/>
+containers. The Pod<br/>
+conditions<br/>
+PodResizePending<br/>
+and<br/>
+PodResizeInProgress<br/>
+(described in<br/>
+Pod conditions<br/>
+)<br/>
+indicate the status of the resize operation. For more details about resize status, see<br/>
+Container Resize Status<br/>
+.<br/>
+Key considerations for in-place resize:<br/>
+Only CPU and memory resources can be resized in-place.<br/>
+The Pod's<br/>
+Quality of Service (QoS) class<br/>
+is determined at creation and cannot be changed by resizing.<br/>
+You can configure whether a container restart is required for the resize using<br/>
+resizePolicy<br/>
+in the container specification.<br/>
+For detailed instructions on performing in-place resize, see<br/>
+Resize CPU and Memory Resources assigned to Containers<br/>
+.<br/>
+Resizing by launching replacement Pods<br/>
+The more cloud native approach to changing a Pod's resources is through the<br/>
+workload resource that manages it (such as a Deployment or StatefulSet).<br/>
+When you update the resource specifications in the Pod template,<br/>
+the workload's controller creates new Pods with the updated resources and terminates<br/>
+the old Pods according to its update strategy.<br/>
+This approach:<br/>
+Works with any Kubernetes version.<br/>
+Can change any Pod specification, not just resources.<br/>
+Results in Pod replacement, so you should design your workload to handle<br/>
+planned disruptions<br/>
+. Consider using a<br/>
+PodDisruptionBudget<br/>
+to control availability.<br/>
+Requires that your Pods are managed by a workload resource.<br/>
+You can also use a<br/>
+VerticalPodAutoscaler<br/>
+to automatically manage Pod resource recommendations and updates.<br/>
+Container probes<br/>
+Kubernetes lets you define<br/>
+probes<br/>
+to continuously monitor the health<br/>
+of containers in a Pod. A probe is a diagnostic performed periodically<br/>
+by the<br/>
+kubelet<br/>
+on a container.<br/>
+To perform a diagnostic, the kubelet either executes code within<br/>
+the container or makes a network request.<br/>
+Based on the probe results, Kubernetes can restart unhealthy containers<br/>
+or stop sending traffic to containers that are not ready.<br/>
+The kubelet can optionally perform and react to three kinds of probes on running<br/>
+containers, each serving a different purpose. For probe mechanisms (<br/>
+exec<br/>
+,<br/>
+grpc<br/>
+,<br/>
+httpGet<br/>
+,<br/>
+tcpSocket<br/>
+), configuration fields, and detailed usage<br/>
+guidance, see<br/>
+Liveness, Readiness, and Startup Probes<br/>
+.<br/>
+Startup probe<br/>
+Startup probes verify whether the application within a container is started.<br/>
+If a startup probe is configured, Kubernetes does not execute liveness or<br/>
+readiness probes until the startup probe succeeds, allowing the application<br/>
+time to finish its initialization.<br/>
+This type of probe is only executed at startup, unlike liveness and readiness<br/>
+probes, which are run periodically.<br/>
+If the startup probe fails, the kubelet kills the container, and the container<br/>
+is subjected to its<br/>
+restart policy<br/>
+.<br/>
+Liveness probe<br/>
+Liveness probes determine when to restart a container.<br/>
+For example, liveness probes could catch a deadlock, where an application is<br/>
+running, but unable to make progress. Restarting a container in such a state<br/>
+can help to make the application more available despite bugs.<br/>
+If a container fails its liveness probe more times than the configured tolerance,<br/>
+the kubelet restarts that container.<br/>
+Liveness probes do not wait for readiness probes to succeed. If you want to<br/>
+wait before executing a liveness probe, you can either define<br/>
+initialDelaySeconds<br/>
+or use a startup probe.<br/>
+Readiness probe<br/>
+Readiness probes determine when a container is ready to accept traffic.<br/>
+This is useful when waiting for an application to perform time-consuming initial<br/>
+tasks, such as establishing network connections, loading files, and warming<br/>
+caches.<br/>
+Readiness probes can also be useful later in the container's lifecycle,<br/>
+for example, when recovering from temporary faults or overloads.<br/>
+If the readiness probe returns a failed state, the<br/>
+EndpointSlice<br/>
+controller removes the Pod's IP address from the EndpointSlices of all Services<br/>
+that match the Pod.<br/>
+Readiness probes run on the container during its whole lifecycle.<br/>
+Termination of Pods<br/>
+Because Pods represent processes running on nodes in the cluster, it is important to<br/>
+allow those processes to gracefully terminate when they are no longer needed (rather<br/>
+than being abruptly stopped with a<br/>
+KILL<br/>
+signal and having no chance to clean up).<br/>
+The design aim is for you to be able to request deletion and know when processes<br/>
+terminate, but also be able to ensure that deletes eventually complete.<br/>
+When you request deletion of a Pod, the cluster records and tracks the intended grace period<br/>
+before the Pod is allowed to be forcefully killed. With that forceful shutdown tracking in<br/>
+place, the<br/>
+kubelet<br/>
+attempts graceful<br/>
+shutdown.<br/>
+Typically, with this graceful termination of the pod, kubelet makes requests to the container runtime<br/>
+to attempt to stop the containers in the pod by first sending a TERM (aka. SIGTERM) signal,<br/>
+with a grace period timeout, to the main process in each container.<br/>
+The requests to stop the containers are processed by the container runtime asynchronously.<br/>
+There is no guarantee to the order of processing for these requests.<br/>
+Many container runtimes respect the<br/>
+STOPSIGNAL<br/>
+value defined in the container image and,<br/>
+if different, send the container image configured STOPSIGNAL instead of TERM.<br/>
+Once the grace period has expired, the KILL signal is sent to any remaining<br/>
+processes, and the Pod is then deleted from the<br/>
+API Server<br/>
+. If the kubelet or the<br/>
+container runtime's management service is restarted while waiting for processes to terminate, the<br/>
+cluster retries from the start including the full original grace period.<br/>
+Stop Signals<br/>
+The stop signal used to kill the container can be defined in the container image with the<br/>
+STOPSIGNAL<br/>
+instruction.<br/>
+If no stop signal is defined in the image, the default signal of the container runtime<br/>
+(SIGTERM for both containerd and CRI-O) would be used to kill the container.<br/>
+Defining custom stop signals<br/>
+FEATURE STATE:<br/>
+Kubernetes v1.33 [alpha]<br/>
+(disabled by default)<br/>
+If the<br/>
+ContainerStopSignals<br/>
+feature gate is enabled, you can configure a custom stop signal<br/>
+for your containers from the container Lifecycle. We require the Pod's<br/>
+spec.os.name<br/>
+field<br/>
+to be present as a requirement for defining stop signals in the container lifecycle.<br/>
+The list of signals that are valid depends on the OS the Pod is scheduled to.<br/>
+For Pods scheduled to Windows nodes, we only support SIGTERM and SIGKILL as valid signals.<br/>
+Here is an example Pod spec defining a custom stop signal:<br/>
+spec<br/>
+:<br/>
+os<br/>
+:<br/>
+name<br/>
+:<br/>
+linux<br/>
+containers<br/>
+:<br/>
+-<br/>
+name<br/>
+:<br/>
+my-container<br/>
+image<br/>
+:<br/>
+container-image:latest<br/>
+lifecycle<br/>
+:<br/>
+stopSignal<br/>
+:<br/>
+SIGUSR1<br/>
+If a stop signal is defined in the lifecycle, this will override the signal defined in the container image.<br/>
+If no stop signal is defined in the container spec, the container would fall back to the default behavior.<br/>
+Pod Termination Flow<br/>
+Pod termination flow, illustrated with an example:<br/>
+You use the<br/>
+kubectl<br/>
+tool to manually delete a specific Pod, with the default grace period<br/>
+(30 seconds).<br/>
+The Pod in the API server is updated with the time beyond which the Pod is considered "dead"<br/>
+along with the grace period.<br/>
+If you use<br/>
+kubectl describe<br/>
+to check the Pod you're deleting, that Pod shows up as "Terminating".<br/>
+On the node where the Pod is running: as soon as the kubelet sees that a Pod has been marked<br/>
+as terminating (a graceful shutdown duration has been set), the kubelet begins the local Pod<br/>
+shutdown process.<br/>
+If one of the Pod's containers has defined a<br/>
+preStop<br/>
+hook<br/>
+and the<br/>
+terminationGracePeriodSeconds<br/>
+in the Pod spec is not set to 0, the kubelet runs that hook inside of the container.<br/>
+The default<br/>
+terminationGracePeriodSeconds<br/>
+setting is 30 seconds.<br/>
+If the<br/>
+preStop<br/>
+hook is still running after the grace period expires, the kubelet requests<br/>
+a small, one-off grace period extension of 2 seconds.<br/>
+Note:<br/>
+If the<br/>
+preStop<br/>
+hook needs longer to complete than the default grace period allows,<br/>
+you must modify<br/>
+terminationGracePeriodSeconds<br/>
+to suit this.<br/>
+The kubelet triggers the container runtime to send a TERM signal to process 1 inside each<br/>
+container.<br/>
+There is<br/>
+special ordering<br/>
+if the Pod has any<br/>
+sidecar containers<br/>
+defined.<br/>
+Otherwise, the containers in the Pod receive the TERM signal at different times and in<br/>
+an arbitrary order. If the order of shutdowns matters, consider using a<br/>
+preStop<br/>
+hook<br/>
+to synchronize (or switch to using sidecar containers).<br/>
+At the same time as the kubelet is starting graceful shutdown of the Pod, the control plane<br/>
+evaluates whether to remove that shutting-down Pod from EndpointSlice objects,<br/>
+where those objects represent a<br/>
+Service<br/>
+with a configured<br/>
+selector<br/>
+.<br/>
+ReplicaSets<br/>
+and other workload resources<br/>
+no longer treat the shutting-down Pod as a valid, in-service replica.<br/>
+Pods that shut down slowly should not continue to serve regular traffic and should start<br/>
+terminating and finish processing open connections. Some applications need to go beyond<br/>
+finishing open connections and need more graceful termination, for example, session draining<br/>
+and completion.<br/>
+Any endpoints that represent the terminating Pods are not immediately removed from<br/>
+EndpointSlices, and a status indicating<br/>
+terminating state<br/>
+is exposed from the EndpointSlice API.<br/>
+Terminating endpoints always have their<br/>
+ready<br/>
+status as<br/>
+false<br/>
+(for backward compatibility<br/>
+with versions before 1.26), so load balancers will not use it for regular traffic.<br/>
+If traffic draining on terminating Pod is needed, the actual readiness can be checked as a<br/>
+condition<br/>
+serving<br/>
+. You can find more details on how to implement connections draining in the<br/>
+tutorial<br/>
+Pods And Endpoints Termination Flow<br/>
+The kubelet ensures the Pod is shut down and terminated<br/>
+When the grace period expires, if there is still any container running in the Pod, the<br/>
+kubelet triggers forcible shutdown.<br/>
+The container runtime sends<br/>
+SIGKILL<br/>
+to any processes still running in any container in the Pod.<br/>
+The kubelet also cleans up a hidden<br/>
+pause<br/>
+container if that container runtime uses one.<br/>
+The kubelet transitions the Pod into a terminal phase (<br/>
+Failed<br/>
+or<br/>
+Succeeded<br/>
+depending on<br/>
+the end state of its containers).<br/>
+The kubelet triggers forcible removal of the Pod object from the API server, by setting grace period<br/>
+to 0 (immediate deletion).<br/>
+The API server deletes the Pod's API object, which is then no longer visible from any client.<br/>
+Forced Pod termination<br/>
+Caution:<br/>
+Forced deletions can be potentially disruptive for some workloads and their Pods.<br/>
+By default, all deletes are graceful within 30 seconds. The<br/>
+kubectl delete<br/>
+command supports<br/>
+the<br/>
+--grace-period=<seconds><br/>
+option which allows you to override the default and specify your<br/>
+own value.<br/>
+Setting the grace period to<br/>
+0<br/>
+forcibly and immediately deletes the Pod from the API<br/>
+server. If the Pod was still running on a node, that forcible deletion triggers the kubelet to<br/>
+begin immediate cleanup.<br/>
+Using kubectl, You must specify an additional flag<br/>
+--force<br/>
+along with<br/>
+--grace-period=0<br/>
+in order to perform force deletions.<br/>
+When a force deletion is performed, the API server does not wait for confirmation<br/>
+from the kubelet that the Pod has been terminated on the node it was running on. It<br/>
+removes the Pod in the API immediately so a new Pod can be created with the same<br/>
+name. On the node, Pods that are set to terminate immediately will still be given<br/>
+a small grace period before being force killed.<br/>
+Caution:<br/>
+Immediate deletion does not wait for confirmation that the running resource has been terminated.<br/>
+The resource may continue to run on the cluster indefinitely.<br/>
+If you need to force-delete Pods that are part of a StatefulSet, refer to the task<br/>
+documentation for<br/>
+deleting Pods from a StatefulSet<br/>
+.<br/>
+Pod shutdown and sidecar containers<br/>
+If your Pod includes one or more<br/>
+sidecar containers<br/>
+(init containers with an<br/>
+Always<br/>
+restart policy), the kubelet will delay sending<br/>
+the TERM signal to these sidecar containers until the last main container has fully terminated.<br/>
+The sidecar containers will be terminated in the reverse order they are defined in the Pod spec.<br/>
+This ensures that sidecar containers continue serving the other containers in the Pod until they<br/>
+are no longer needed.<br/>
+This means that slow termination of a main container will also delay the termination of the sidecar containers.<br/>
+If the grace period expires before the termination process is complete, the Pod may enter<br/>
+forced termination<br/>
+.<br/>
+In this case, all remaining containers in the Pod will be terminated simultaneously with a short grace period.<br/>
+Similarly, if the Pod has a<br/>
+preStop<br/>
+hook that exceeds the termination grace period, emergency termination may occur.<br/>
+In general, if you have used<br/>
+preStop<br/>
+hooks to control the termination order without sidecar containers, you can now<br/>
+remove them and allow the kubelet to manage sidecar termination automatically.<br/>
+Garbage collection of Pods<br/>
+For failed Pods, the API objects remain in the cluster's API until a human or<br/>
+controller<br/>
+process<br/>
+explicitly removes them.<br/>
+The Pod garbage collector (PodGC), which is a controller in the control plane, cleans up<br/>
+terminated Pods (with a phase of<br/>
+Succeeded<br/>
+or<br/>
+Failed<br/>
+), when the number of Pods exceeds the<br/>
+configured threshold (determined by<br/>
+terminated-pod-gc-threshold<br/>
+in the kube-controller-manager).<br/>
+This avoids a resource leak as Pods are created and terminated over time.<br/>
+Additionally, PodGC cleans up any Pods which satisfy any of the following conditions:<br/>
+are orphan Pods - bound to a node which no longer exists,<br/>
+are unscheduled terminating Pods,<br/>
+are terminating Pods, bound to a non-ready node tainted with<br/>
+node.kubernetes.io/out-of-service<br/>
+.<br/>
+Along with cleaning up the Pods, PodGC will also mark them as failed if they are in a non-terminal<br/>
+phase. Also, PodGC adds a Pod disruption condition when cleaning up an orphan Pod.<br/>
+See<br/>
+Pod disruption conditions<br/>
+for more details.<br/>
+Pod behavior during kubelet restarts<br/>
+If you restart the kubelet, Pods (and their containers) continue to run<br/>
+even during the restart.<br/>
+When there are running Pods on a node, stopping or restarting the kubelet<br/>
+on that node does<br/>
+not<br/>
+cause the kubelet to stop all local Pods<br/>
+before the kubelet itself stops.<br/>
+To stop the Pods on a node, you can use<br/>
+kubectl drain<br/>
+.<br/>
+Detection of kubelet restarts<br/>
+FEATURE STATE:<br/>
+Kubernetes v1.35 [deprecated]<br/>
+(disabled by default)<br/>
+When the kubelet starts, it checks to see if there is already a Node with bound Pods.<br/>
+If the Node's<br/>
+Ready<br/>
+condition<br/>
+remains unchanged,<br/>
+in other words the condition has not transitioned from true to false, Kubernetes detects this a<br/>
+kubelet restart<br/>
+.<br/>
+(It's possible to restart the kubelet in other ways, for example to fix a node bug,<br/>
+but in these cases, Kubernetes picks the safe option and treats this as if you<br/>
+stopped the kubelet and then later started it).<br/>
+When the kubelet restarts, the container statuses are managed differently based on the feature gate setting:<br/>
+By default, the kubelet does not change container statuses after a restart.<br/>
+Containers that were in set to<br/>
+ready: true<br/>
+state remain remain ready.<br/>
+If you stop the kubelet long enough for it to fail a series of<br/>
+node heartbeat<br/>
+checks,<br/>
+and then you wait before you start the kubelet again, Kubernetes may begin to evict Pods from that Node.<br/>
+However, even though Pod evictions begin to happen, Kubernetes does not mark the<br/>
+individual containers in those Pods as<br/>
+ready: false<br/>
+. The Pod-level eviction<br/>
+happens after the control plane taints the node as<br/>
+node.kubernetes.io/not-ready<br/>
+(due to the failed heartbeats).<br/>
+In Kubernetes 1.36 you can opt in to a legacy behavior where the kubelet always modify<br/>
+the containers<br/>
+ready<br/>
+value, after a kubelet restart, to be false.<br/>
+This legacy behavior was the default for a long time, but caused issue for people using Kubernetes,<br/>
+especially in large scale deployments. Although the feature gate allows reverting to this legacy<br/>
+behavior temporarily, the Kubernetes project recommends that you file a bug report if you encounter problems.<br/>
+The<br/>
+ChangeContainerStatusOnKubeletRestart<br/>
+feature gate<br/>
+will be removed in the future.<br/>
+What's next<br/>
+Get hands-on experience<br/>
+attaching handlers to container lifecycle events<br/>
+.<br/>
+Get hands-on experience<br/>
+configuring Liveness, Readiness and Startup Probes<br/>
+.<br/>
+Learn more about<br/>
+container lifecycle hooks<br/>
+.<br/>
+Learn more about<br/>
+sidecar containers<br/>
+.<br/>
+For detailed information about Pod and container status in the API, see<br/>
+the API reference documentation covering<br/>
+status<br/>
+for Pod.<br/>
+Feedback<br/>
+Was this page helpful?<br/>
+Yes<br/>
+No<br/>
+Thanks for the feedback. If you have a specific, answerable question about how to use Kubernetes, ask it on<br/>
+Stack Overflow<br/>
+.<br/>
+Open an issue in the<br/>
+GitHub Repository<br/>
+if you want to<br/>
+report a problem<br/>
+or<br/>
+suggest an improvement<br/>
+.<br/>
+Last modified May 22, 2026 at 12:14 AM PST:<br/>
+Make probes section on Pod lifecycle page lighter (662fbe2052)</p>
+</body>
+</html>

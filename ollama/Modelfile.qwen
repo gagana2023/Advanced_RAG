@@ -1,0 +1,12 @@
+# Answer + grader model with a context window large enough for this pipeline.
+#
+# Ollama defaults num_ctx to 2048-4096 regardless of what the model supports,
+# and it TRUNCATES oversized prompts silently rather than erroring. The RAG
+# prompt budgets MAX_INPUT_TOKENS (3000) + RESERVED_CONTEXT_TOKENS (1000) +
+# RESERVED_OUTPUT_TOKENS (1000), so the default would quietly drop retrieved
+# chunks and look like a bad model instead of a bad setting.
+#
+#   ollama pull qwen2.5:7b-instruct
+#   ollama create adv-rag-qwen -f ollama/Modelfile.qwen
+FROM qwen2.5:7b-instruct
+PARAMETER num_ctx 8192

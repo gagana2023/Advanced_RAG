@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <title>Tasks › Debug › Debug Application › Debug Pods</title>
+</head>
+<body>
+  <h1>Tasks › Debug › Debug Application › Debug Pods</h1>
+  <p>Debug Pods | Kubernetes<br/>
+Debug Pods<br/>
+This guide is to help users debug applications that are deployed into Kubernetes<br/>
+and not behaving correctly. This is<br/>
+not<br/>
+a guide for people who want to debug their cluster.<br/>
+For that you should check out<br/>
+this guide<br/>
+.<br/>
+Diagnosing the problem<br/>
+The first step in troubleshooting is triage. What is the problem?<br/>
+Is it your Pods, your Replication Controller or your Service?<br/>
+Debugging Pods<br/>
+Debugging Replication Controllers<br/>
+Debugging Services<br/>
+Debugging Pods<br/>
+The first step in debugging a Pod is taking a look at it. Check the current<br/>
+state of the Pod and recent events with the following command:<br/>
+kubectl describe pods<br/>
+${<br/>
+POD_NAME<br/>
+}<br/>
+Look at the state of the containers in the pod. Are they all<br/>
+Running<br/>
+?<br/>
+Have there been recent restarts?<br/>
+Continue debugging depending on the state of the pods.<br/>
+My pod stays pending<br/>
+If a Pod is stuck in<br/>
+Pending<br/>
+it means that it can not be scheduled onto a node.<br/>
+Generally this is because there are insufficient resources of one type or another<br/>
+that prevent scheduling. Look at the output of the<br/>
+kubectl describe ...<br/>
+command above.<br/>
+There should be messages from the scheduler about why it can not schedule your pod.<br/>
+Reasons include:<br/>
+You don't have enough resources<br/>
+: You may have exhausted the supply of CPU<br/>
+or Memory in your cluster, in this case you need to delete Pods, adjust resource<br/>
+requests, or add new nodes to your cluster. See<br/>
+Compute Resources document<br/>
+for more information.<br/>
+You are using<br/>
+hostPort<br/>
+: When you bind a Pod to a<br/>
+hostPort<br/>
+there are a<br/>
+limited number of places that pod can be scheduled. In most cases,<br/>
+hostPort<br/>
+is unnecessary, try using a Service object to expose your Pod. If you do require<br/>
+hostPort<br/>
+then you can only schedule as many Pods as there are nodes in your Kubernetes cluster.<br/>
+My pod stays waiting<br/>
+If a Pod is stuck in the<br/>
+Waiting<br/>
+state, then it has been scheduled to a worker node,<br/>
+but it can't run on that machine. Again, the information from<br/>
+kubectl describe ...<br/>
+should be informative. The most common cause of<br/>
+Waiting<br/>
+pods is a failure to pull the image.<br/>
+There are three things to check:<br/>
+Make sure that you have the name of the image correct.<br/>
+Have you pushed the image to the registry?<br/>
+Try to manually pull the image to see if the image can be pulled. For example,<br/>
+if you use Docker on your PC, run<br/>
+docker pull <image><br/>
+.<br/>
+My pod stays terminating<br/>
+If a Pod is stuck in the<br/>
+Terminating<br/>
+state, it means that a deletion has been<br/>
+issued for the Pod, but the control plane is unable to delete the Pod object.<br/>
+This typically happens if the Pod has a<br/>
+finalizer<br/>
+and there is an<br/>
+admission webhook<br/>
+installed in the cluster that prevents the control plane from removing the<br/>
+finalizer.<br/>
+To identify this scenario, check if your cluster has any<br/>
+ValidatingWebhookConfiguration or MutatingWebhookConfiguration that target<br/>
+UPDATE<br/>
+operations for<br/>
+pods<br/>
+resources.<br/>
+If the webhook is provided by a third-party:<br/>
+Make sure you are using the latest version.<br/>
+Disable the webhook for<br/>
+UPDATE<br/>
+operations.<br/>
+Report an issue with the corresponding provider.<br/>
+If you are the author of the webhook:<br/>
+For a mutating webhook, make sure it never changes immutable fields on<br/>
+UPDATE<br/>
+operations. For example, changes to containers are usually not allowed.<br/>
+For a validating webhook, make sure that your validation policies only apply<br/>
+to new changes. In other words, you should allow Pods with existing violations<br/>
+to pass validation. This allows Pods that were created before the validating<br/>
+webhook was installed to continue running.<br/>
+My pod is crashing or otherwise unhealthy<br/>
+Once your pod has been scheduled, the methods described in<br/>
+Debug Running Pods<br/>
+are available for debugging.<br/>
+My pod is running but not doing what I told it to do<br/>
+If your pod is not behaving as you expected, it may be that there was an error in your<br/>
+pod description (e.g.<br/>
+mypod.yaml<br/>
+file on your local machine), and that the error<br/>
+was silently ignored when you created the pod. Often a section of the pod description<br/>
+is nested incorrectly, or a key name is typed incorrectly, and so the key is ignored.<br/>
+For example, if you misspelled<br/>
+command<br/>
+as<br/>
+commnd<br/>
+then the pod will be created but<br/>
+will not use the command line you intended it to use.<br/>
+The first thing to do is to delete your pod and try creating it again with the<br/>
+--validate<br/>
+option.<br/>
+For example, run<br/>
+kubectl apply --validate -f mypod.yaml<br/>
+.<br/>
+If you misspelled<br/>
+command<br/>
+as<br/>
+commnd<br/>
+then will give an error like this:<br/>
+I0805 10:43:25.129850<br/>
+46757<br/>
+schema.go:126<br/>
+]<br/>
+unknown field: commnd<br/>
+I0805 10:43:25.129973<br/>
+46757<br/>
+schema.go:129<br/>
+]<br/>
+this may be a<br/>
+false<br/>
+alarm, see https://github.com/kubernetes/kubernetes/issues/6842<br/>
+pods/mypod<br/>
+The next thing to check is whether the pod on the apiserver<br/>
+matches the pod you meant to create (e.g. in a yaml file on your local machine).<br/>
+For example, run<br/>
+kubectl get pods/mypod -o yaml > mypod-on-apiserver.yaml<br/>
+and then<br/>
+manually compare the original pod description,<br/>
+mypod.yaml<br/>
+with the one you got<br/>
+back from apiserver,<br/>
+mypod-on-apiserver.yaml<br/>
+. There will typically be some<br/>
+lines on the "apiserver" version that are not on the original version. This is<br/>
+expected. However, if there are lines on the original that are not on the apiserver<br/>
+version, then this may indicate a problem with your pod spec.<br/>
+Debugging Replication Controllers<br/>
+Replication controllers are fairly straightforward. They can either create Pods or they can't.<br/>
+If they can't create pods, then please refer to the<br/>
+instructions above<br/>
+to debug your pods.<br/>
+You can also use<br/>
+kubectl describe rc ${CONTROLLER_NAME}<br/>
+to introspect events<br/>
+related to the replication controller.<br/>
+Debugging Services<br/>
+Services provide load balancing across a set of pods. There are several common problems that can make Services<br/>
+not work properly. The following instructions should help debug Service problems.<br/>
+First, verify that there are endpoints for the service. For every Service object,<br/>
+the apiserver makes one or more<br/>
+EndpointSlice<br/>
+resources available.<br/>
+You can view these resources with:<br/>
+kubectl get endpointslices -l kubernetes.io/service-name<br/>
+=<br/>
+${<br/>
+SERVICE_NAME<br/>
+}<br/>
+Make sure that the endpoints in the EndpointSlices match up with the number of pods that you expect to be members of your service.<br/>
+For example, if your Service is for an nginx container with 3 replicas, you would expect to see three different<br/>
+IP addresses in the Service's endpoint slices.<br/>
+My service is missing endpoints<br/>
+If you are missing endpoints, try listing pods using the labels that Service uses.<br/>
+Imagine that you have a Service where the labels are:<br/>
+...<br/>
+spec<br/>
+:<br/>
+-<br/>
+selector<br/>
+:<br/>
+name<br/>
+:<br/>
+nginx<br/>
+type<br/>
+:<br/>
+frontend<br/>
+You can use:<br/>
+kubectl get pods --selector<br/>
+=<br/>
+name<br/>
+=<br/>
+nginx,type<br/>
+=<br/>
+frontend<br/>
+to list pods that match this selector. Verify that the list matches the Pods that you expect to provide your Service.<br/>
+Verify that the pod's<br/>
+containerPort<br/>
+matches up with the Service's<br/>
+targetPort<br/>
+Network traffic is not forwarded<br/>
+Please see<br/>
+debugging service<br/>
+for more information.<br/>
+What's next<br/>
+If none of the above solves your problem, follow the instructions in<br/>
+Debugging Service document<br/>
+to make sure that your<br/>
+Service<br/>
+is running, has<br/>
+Endpoints<br/>
+, and your<br/>
+Pods<br/>
+are<br/>
+actually serving; you have DNS working, iptables rules installed, and kube-proxy<br/>
+does not seem to be misbehaving.<br/>
+You may also visit<br/>
+troubleshooting document<br/>
+for more information.<br/>
+Feedback<br/>
+Was this page helpful?<br/>
+Yes<br/>
+No<br/>
+Thanks for the feedback. If you have a specific, answerable question about how to use Kubernetes, ask it on<br/>
+Stack Overflow<br/>
+.<br/>
+Open an issue in the<br/>
+GitHub Repository<br/>
+if you want to<br/>
+report a problem<br/>
+or<br/>
+suggest an improvement<br/>
+.<br/>
+Last modified April 09, 2025 at 5:08 AM PST:<br/>
+Update docs for deprecation of Endpoints API (#49831) (649bda2cbd)</p>
+</body>
+</html>

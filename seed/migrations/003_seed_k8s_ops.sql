@@ -8,7 +8,7 @@
 -- Tables: clusters, nodes, deployments, pods, incidents, alerts, oncall_logs
 -- =============================================================================
 
--- Run after 001_create_users.sql and 002_seed_ecommerce.sql
+-- Run after 001_create_users.sql
 
 -- ---------------------------------------------------------------------------
 -- DROP (idempotent re-run) — cascade handles FK deps

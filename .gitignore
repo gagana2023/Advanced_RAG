@@ -1,19 +1,86 @@
-# Environment / secrets
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+*.whl
+
+# Virtual environment
+.venv/
+venv/
+env/
+
+# uv
+.python-version
+
+# Environment variables
 .env
 .env.*
 !.env.example
 
-# Virtual environment
-.venv/
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
 
-# Python
-__pycache__/
-*.pyc
-*.pyo
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Logs
+*.log
+logs/
+
+# Testing & coverage
 .pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
 .mypy_cache/
+
+# Linting
 .ruff_cache/
 
-# OS
-.DS_Store
-Thumbs.db
+# Jupyter
+# Notebook outputs are stripped before commit — see notebooks/README.md
+.ipynb_checkpoints/
+
+# Eval results
+eval/results/
+
+# Seed data
+# true_data/ IS tracked (see seed/docs/true_data/ATTRIBUTION.md).
+# noisy_data/ is not: it is bulky and freely regenerable.
+seed/data/
+seed/docs/noisy_data/*
+!seed/docs/noisy_data/.gitkeep
+
+# Docker
+*.override.yml
+
+# Secrets / keys
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+
+# Backup of the original CS-paper noise corpus, kept locally after it was
+# replaced with a topically-adjacent infra-docs corpus (the CS papers were too
+# semantically distant from Kubernetes content to make retrieval work for
+# anything). Bulky, freely regenerable, not meant to be committed.
+seed/docs/noisy_data_ORIGINAL_cspapers_backup/
+
+# Local generated artifacts and backups
+tmp/
+output/
+*.bak
+*.orig

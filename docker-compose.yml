@@ -1,0 +1,77 @@
+# Local development infrastructure only: Postgres + Qdrant + Valkey (Redis).
+# The app itself runs on the host (make api / make streamlit).
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: adv_rag
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  qdrant:
+    image: qdrant/qdrant:v1.17.0
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+
+  # Valkey: BSD-licensed Redis fork (Linux Foundation). Drop-in RESP server.
+  valkey:
+    image: valkey/valkey:8-alpine
+    command: ["valkey-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - valkey_data:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # serverless-redis-http speaks the Upstash REST protocol in front of Valkey,
+  # so the upstash_redis client in app/ keeps working unchanged.
+  redis-http:
+    image: hiett/serverless-redis-http:latest
+    environment:
+      SRH_MODE: env
+      SRH_TOKEN: ${UPSTASH_REDIS_TOKEN:-local-dev-token}
+      SRH_CONNECTION_STRING: "redis://valkey:6379"
+    ports:
+      - "8079:80"
+    depends_on:
+      valkey:
+        condition: service_healthy
+
+  # SearxNG: self-hosted metasearch, the free replacement for the Tavily API.
+  # settings.yml enables JSON output and disables the bot limiter; without both
+  # the app gets an HTML error page instead of results.
+  searxng:
+    image: searxng/searxng:latest
+    ports:
+      - "8888:8080"
+    volumes:
+      - ./searxng:/etc/searxng:rw
+    environment:
+      SEARXNG_BASE_URL: "http://localhost:8888/"
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+
+volumes:
+  postgres_data:
+  qdrant_data:
+  valkey_data:

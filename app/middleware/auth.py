@@ -6,8 +6,6 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
-
-
 from app.config import settings
 
 security = HTTPBearer()
@@ -35,10 +33,11 @@ def create_access_token(
 ) -> str:
     if expires_delta_seconds is None:
         expires_delta_seconds = settings.jwt_expiration_minutes * 60
-        expire = datetime.datetime.now(datetime.UTC) + datetime.timedelta(
-            seconds=expires_delta_seconds
-        )
+    expire = datetime.datetime.now(datetime.UTC) + datetime.timedelta(
+        seconds=expires_delta_seconds
+    )
 
+    settings.validate_secrets()
     payload = {
         "sub": username,
         "exp": expire,
@@ -52,6 +51,7 @@ def create_access_token(
 def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ) -> User:
+    settings.validate_secrets()
     try:
         payload = jwt.decode(
             credentials.credentials,

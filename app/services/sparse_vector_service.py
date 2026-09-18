@@ -5,12 +5,14 @@ from sklearn.metrics.pairwise import cosine_similarity
 
 from app.models import RetrievedChunk
 
+
 class SparseVectorIndex:
     def __init__(self) -> None:
         self.vectorizer = TfidfVectorizer(stop_words="english")
         self.documents: list[dict] = []
         self.matrix = None
         self._lock = threading.RLock()
+
 
     def fit(self, documents: list[dict]) -> None:
         with self._lock:
@@ -28,6 +30,7 @@ class SparseVectorIndex:
 
             if self.matrix.shape[1] == 0:
                 self.matrix = None
+
 
     def search(self, query: str, top_k: int = 20) -> list[RetrievedChunk]:
         """Return top-k chunks by TF-IDF cosine similarity."""

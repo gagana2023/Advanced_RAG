@@ -15,6 +15,8 @@ def get_redis_client() -> Redis:
         )
     return _redis_client
 
+
+
 class RateLimiter:
     def __init__(self, max_requests: int, window_seconds: int = 60):
         self.max_requests = max_requests
@@ -37,6 +39,7 @@ class RateLimiter:
         allowed = request_count <= self.max_requests
 
         return allowed, remaining, request_count
+
 
 def is_allowed_ip(ip: str, route: str, limit: int, window_seconds: int) -> tuple[bool, int, int]:
     limiter = RateLimiter(max_requests=limit, window_seconds=window_seconds)

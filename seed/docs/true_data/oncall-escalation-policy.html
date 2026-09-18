@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <title>Operations › On-Call Escalation Policy</title>
+</head>
+<body>
+  <h1>Operations › On-Call Escalation Policy</h1>
+  <p>On-Call Escalation Policy | Platform Engineering<br/>
+On-Call Escalation Policy<br/>
+This policy defines who is paged, how quickly an incident must be acknowledged, and when an incident is escalated. It is the companion document to the incident response runbook: the runbook says what to do, this policy says who does it and by when.<br/>
+Rotation<br/>
+The platform team runs a weekly primary and secondary rotation. Handover happens Monday at 10:00 UTC and requires a live handover call — an unacknowledged handover leaves the outgoing engineer on the hook. Every rotation has a named incident commander for P1 events who is not the same person as the primary responder, so that coordination and remediation do not compete for one engineer's attention.<br/>
+Escalation ladder<br/>
+Level 1 — Primary on-call engineer. Paged immediately for every P1 and P2 alert.<br/>
+Level 2 — Secondary on-call engineer. Paged automatically if the primary has not acknowledged within the acknowledgement window for that severity.<br/>
+Level 3 — Team lead and incident commander. Paged when an incident is still unresolved at half of its target MTTR, or immediately on any incident involving suspected data loss or a security breach.<br/>
+Level 4 — Engineering director and, for customer-visible P1s, the customer communications lead. Paged when an incident breaches its SLA.<br/>
+Service level objectives<br/>
+P1. Acknowledge within 5 minutes, escalate to Level 2 at 5 minutes, escalate to Level 3 at 30 minutes, resolve within 60 minutes. A P1 that is open beyond 60 minutes is an SLA breach.<br/>
+P2. Acknowledge within 15 minutes, escalate to Level 2 at 15 minutes, escalate to Level 3 at 2 hours, resolve within 4 hours. A P2 open beyond 4 hours is an SLA breach.<br/>
+P3. Acknowledge within 1 business day, resolve within 3 business days. No automatic paging.<br/>
+P4. Handled on the backlog. No acknowledgement or resolution target.<br/>
+SLA breaches<br/>
+An SLA breach is recorded automatically when an incident's resolution time exceeds the target MTTR for its severity. Breaches are reviewed in the weekly operations meeting. A breach is not treated as an individual failure — the review asks whether the alert was actionable, whether the runbook was adequate, and whether the escalation fired on time. Repeated breaches against the same service trigger a reliability review of that service rather than a change to the rotation.<br/>
+Paging etiquette<br/>
+Acknowledge first, investigate second. An acknowledgement stops the escalation timer and tells the rest of the rotation the incident is owned; it is not a commitment to have solved anything.<br/>
+Escalate early and without apology. Escalation is a routing decision, not an admission of failure. The cost of a late escalation on a P1 is far higher than the cost of waking a second engineer.<br/>
+Hand off rather than push through. An engineer who has been actively working an incident for more than four hours must hand over to the secondary. Fatigue causes more outages than it resolves.<br/>
+If you are paged for an alert that was not actionable, file a ticket to fix or delete that alert. Alert quality is part of the on-call role.</p>
+</body>
+</html>
