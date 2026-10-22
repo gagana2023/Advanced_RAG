@@ -1,19 +1,31 @@
-# to recognize these terms as commands and not files or directory names
-.PHONY: help install sync seed seed-data api streamlit eval eval-baseline eval-hybrid eval-rerank eval-hyde eval-crag eval-all eval-diff test lint format
+.PHONY: help install sync seed seed-docs seed-demo-users api streamlit check-redis check-search check-llm check-embeddings reindex calibrate-judge \
+        eval eval-baseline eval-hybrid eval-rerank eval-hyde eval-crag eval-all eval-campaign eval-analyze \
+        test lint format
+
 
 help:
 	@echo "ADV RAG — Available commands"
 	@echo ""
-	@echo "  make install       — create venv & install all deps (one-time)"
-	@echo "  make sync          — sync deps with pyproject.toml"
-	@echo "  make seed          — seed DB + ingest docs into Qdrant"
-	@echo "  make seed-data     — download + generate the 95/5 noise corpus (~130-200 MB)"
-	@echo "  make api           — start FastAPI backend (:8000)"
-	@echo "  make streamlit     — start Streamlit UI (:8501)"
-	@echo "  make eval          — run baseline + all + diff"
-	@echo "  make test          — run pytest"
-	@echo "  make lint          — run ruff check"
-	@echo "  make format        — run ruff format"
+	@echo "  make install          — create venv & install all deps (one-time)"
+	@echo "  make sync             — sync deps with pyproject.toml"
+	@echo "  make seed             — run migrations, then ingest seed/docs into Qdrant"
+	@echo "  make seed-docs        — ingest documents only (skip migrations)"
+	@echo "  make seed-demo-users  — create demo accounts with generated passwords"
+	@echo "  make check-redis      — verify the Redis backend supports every command used"
+	@echo "  make check-search     — verify the web-search backend returns usable results"
+	@echo "  make check-llm        — verify the chat backend: JSON mode, usage, context size"
+	@echo "  make check-embeddings — verify embedding dims match the Qdrant collection"
+	@echo "  make reindex          — recreate the collection & re-ingest (after a model change)"
+	@echo "  make calibrate-judge  — compare the configured eval judge against OpenAI"
+	@echo "  make api              — start FastAPI backend (:8000)"
+	@echo "  make streamlit        — start Streamlit UI (:8501)"
+	@echo "  make eval             — run the complete 288-question ablation campaign"
+	@echo "  make eval-campaign TAG=x — every profile, same 288 questions, latency + cost"
+	@echo "  make eval-analyze TAG=x  — quality, 2x2 effects and cost tables for a campaign"
+	@echo "  make test             — run pytest"
+	@echo "  make lint             — run ruff check"
+	@echo "  make format           — run ruff format"
+
 
 install:
 	uv python pin 3.12
@@ -29,8 +41,26 @@ seed:
 seed-docs:
 	uv run python -c "from scripts.seed_db import seed_docs; seed_docs()"
 
-seed-data:
-	bash scripts/data_pipeline/run_all.sh
+seed-demo-users:
+	uv run python scripts/seed_db.py --no-ingest --demo-users
+
+check-redis:
+	uv run python scripts/check_redis.py
+
+check-search:
+	uv run python scripts/check_search.py
+
+check-llm:
+	uv run python scripts/check_llm.py
+
+check-embeddings:
+	uv run python scripts/check_embeddings.py
+
+reindex:
+	uv run python scripts/reindex.py
+
+calibrate-judge:
+	uv run python scripts/calibrate_judge.py
 
 api:
 	uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
@@ -57,18 +87,15 @@ eval-crag:
 eval-all:
 	uv run python -m eval.run_ragas --profile all
 
-eval: eval-baseline eval-all
-	$(MAKE) eval-diff
+eval: eval-campaign
 
-eval-diff:
-	@latest_naive=$$(ls -t eval/results/*_naive.json 2>/dev/null | head -1); \
-	latest_all=$$(ls -t eval/results/*_all.json 2>/dev/null | head -1); \
-	test -n "$$latest_naive" && test -n "$$latest_all" && \
-	  uv run python -m eval.diff $$latest_naive $$latest_all || \
-	  echo "Need at least one _naive.json and one _all.json in eval/results/"
+TAG ?= $(shell date -u +%Y%m%d)-protocol
 
-validate:
-	uv run python scripts/validate_goldens.py
+eval-campaign:
+	uv run python -m eval.campaign --tag $(TAG)
+
+eval-analyze:
+	uv run python -m eval.analyze --tag $(TAG)
 
 
 test:
@@ -79,7 +106,3 @@ lint:
 
 format:
 	uv run ruff format .
-
-
-eval-legacy:
-	@echo "Use: make eval-baseline"

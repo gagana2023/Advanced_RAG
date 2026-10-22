@@ -1,8 +1,24 @@
+# ADV RAG evaluation golden set — 40 questions over the Kubernetes corpus.
+#
+# Each golden records the question, its expected intent, the corpus files that
+# should be retrieved, and keywords the answer must contain. `demonstrates_feature`
+# names the retrieval technique the question is designed to stress.
+#
+# `notes` state the *intended* reason a golden exists. They are design rationale,
+# not measured results — read eval/results/*.json for actual scores.
+#
+# CORPUS GAP — RESOLVED 2026-08-21. 13 goldens previously cited source documents
+# that were not committed, so their `source_overlap` could never be satisfied.
+# The five upstream Kubernetes pages were re-fetched from kubernetes.io and encoded
+# under the flattened naming scheme; the two synthetic ops documents were authored
+# for this repo. Every `golden_sources` entry now resolves to a file in
+# seed/docs/true_data/ (bar the `query_results` / `tavily_web` sentinels).
+
 - id: q-001
   question: "What is a Pod in Kubernetes?"
   intent: rag
   golden_sources:
-    - pods.html
+    - concepts__workloads__pods.html
   golden_answer_keywords:
     - pod
     - container
@@ -10,13 +26,13 @@
   demonstrates_feature: baseline
   expected_baseline: pass
   expected_with_feature: pass
-  notes: "Direct keyword match — naive dense RAG should retrieve pods.html cleanly."
+  notes: "Direct keyword match — naive dense RAG should retrieve the Pod concept doc cleanly."
 
 - id: q-002
   question: "What is a Kubernetes Deployment and what does it manage?"
   intent: rag
   golden_sources:
-    - deployments.html
+    - concepts__workloads__controllers__deployment.txt
   golden_answer_keywords:
     - deployment
     - replica
@@ -24,13 +40,14 @@
   demonstrates_feature: baseline
   expected_baseline: pass
   expected_with_feature: pass
-  notes: "Direct semantic match — control case for deployments.html."
+  notes: "Direct semantic match — control case for the Deployment concept doc."
 
 - id: q-003
   question: "My pod keeps restarting and crashing — how do I figure out what's wrong?"
   intent: rag
   golden_sources:
-    - troubleshooting-pods.html
+    - tasks__debug__debug-application__debug-pods.html
+    - incident-response-runbook.html
   golden_answer_keywords:
     - CrashLoopBackOff
     - logs
@@ -38,13 +55,13 @@
   demonstrates_feature: baseline
   expected_baseline: pass
   expected_with_feature: pass
-  notes: "Paraphrase of CrashLoopBackOff — dense embeds the intent near the troubleshooting doc. (original q-005, re-tagged from dense to baseline)"
+  notes: "Paraphrase of CrashLoopBackOff — dense embeds the intent near the troubleshooting doc."
 
 - id: q-004
   question: "How do containers share resources within a Pod?"
   intent: rag
   golden_sources:
-    - pods.html
+    - concepts__workloads__pods.html
   golden_answer_keywords:
     - network namespace
     - volumes
@@ -52,7 +69,7 @@
   demonstrates_feature: baseline
   expected_baseline: pass
   expected_with_feature: pass
-  notes: "Direct semantic match on Pod networking basics — validates pods.html is reliably retrieved. (validated: naive pass ✓)"
+  notes: "Direct semantic match on Pod networking basics — validates the Pod concept doc is reliably retrieved."
 
 # ==================== HYBRID RAG RETRIEVAL (4 goldens — needs both sparse + dense modes) ====================
 
@@ -60,8 +77,9 @@
   question: "What does error ErrImagePull mean and how do I fix it?"
   intent: rag
   golden_sources:
-    - troubleshooting-pods.html
-    - images.html
+    - tasks__debug__debug-application__debug-pods.html
+    - incident-response-runbook.html
+    - concepts__containers__images.html
   golden_answer_keywords:
     - ErrImagePull
     - image
@@ -75,8 +93,8 @@
   question: "How does a StatefulSet differ from a Deployment for stateful applications?"
   intent: rag
   golden_sources:
-    - statefulsets.html
-    - deployments.html
+    - concepts__workloads__controllers__statefulset.docx
+    - concepts__workloads__controllers__deployment.txt
   golden_answer_keywords:
     - StatefulSet
     - stable identity
@@ -84,13 +102,13 @@
   demonstrates_feature: hybrid
   expected_baseline: fail
   expected_with_feature: pass
-  notes: "Needs chunks from both statefulsets.html and deployments.html; hybrid+RRF fuses both into a comparative answer."
+  notes: "Needs chunks from both the StatefulSet concept doc and the Deployment concept doc; hybrid+RRF fuses both into a comparative answer."
 
 - id: q-007
   question: "Show me a Pod manifest with nodeSelector and explain when to use it"
   intent: rag
   golden_sources:
-    - pod-v1.docx
+    - reference__kubernetes-api__workload-resources__pod-v1.docx
   golden_answer_keywords:
     - nodeSelector
     - label
@@ -98,13 +116,15 @@
   demonstrates_feature: hybrid
   expected_baseline: fail
   expected_with_feature: pass
-  notes: "Naive dense retrieves daemonset.html (conceptual), missing pod-v1.docx API reference. Hybrid RRF promotes pod-v1.docx via sparse camelCase match. (validated: naive=daemonset.html only, hybrid=pod-v1.docx ✓)"
+  notes: "Naive dense retrieves the DaemonSet concept doc (conceptual), missing the Pod v1 API reference API reference. Hybrid RRF promotes the Pod v1 API reference via sparse camelCase match."
 
 - id: q-008
   question: "Find the runbook that mentions 'OOMKilled'"
   intent: rag
   golden_sources:
-    - troubleshooting-pods.html
+    - tasks__debug__debug-application__debug-pods.html
+    - incident-response-runbook.html
+    - concepts__configuration__manage-resources-containers.html
   golden_answer_keywords:
     - OOMKilled
     - memory
@@ -112,7 +132,7 @@
   demonstrates_feature: hybrid
   expected_baseline: fail
   expected_with_feature: pass
-  notes: "Exact-phrase retrieval. Dense ranks loosely-related memory docs above the one with the literal token; sparse pins it. (original q-004, re-tagged from sparse to hybrid)"
+  notes: "Exact-phrase retrieval. Dense ranks loosely-related memory docs above the one with the literal token; sparse pins it."
 
 # ==================== RERANK (4 goldens — cross-encoder re-scores top-K candidates) ====================
 
@@ -120,7 +140,7 @@
   question: "How long does a rolling update take in Kubernetes?"
   intent: rag
   golden_sources:
-    - deployments.html
+    - concepts__workloads__controllers__deployment.txt
   golden_answer_keywords:
     - rolling update
     - maxSurge
@@ -128,13 +148,13 @@
   demonstrates_feature: rerank
   expected_baseline: fail
   expected_with_feature: pass
-  notes: "Noise docs containing 'update' and 'time' compete in dense top-5; cross-encoder reranker promotes the deployments.html chunk about rolling-update parameters."
+  notes: "Noise docs containing 'update' and 'time' compete in dense top-5; cross-encoder reranker promotes the the Deployment concept doc chunk about rolling-update parameters."
 
 - id: q-010
   question: "When will my pod be ready to serve traffic?"
   intent: rag
   golden_sources:
-    - pods.html
+    - concepts__workloads__pods.html
   golden_answer_keywords:
     - readiness
     - probe
@@ -148,7 +168,7 @@
   question: "What is the best practice for managing application secrets securely in Kubernetes?"
   intent: rag
   golden_sources:
-    - secret.txt
+    - concepts__configuration__secret.txt
   golden_answer_keywords:
     - secret
     - encrypt
@@ -156,13 +176,13 @@
   demonstrates_feature: rerank
   expected_baseline: pass
   expected_with_feature: pass
-  notes: "Demo-validated: naive retrieves secret.txt at score 0.033; reranker boosts to 3.315 (100x confidence). Illustrates cross-encoder precision improvement. (validated: naive pass ✓, rerank confidence +100x per demo script)"
+  notes: "Secrets-management question. Dense retrieval ranks the Secret concept doc weakly among competing security docs; the cross-encoder is expected to re-score it to the top."
 
 - id: q-012
   question: "How does Kubernetes decide which node is best to schedule a new pod onto?"
   intent: rag
   golden_sources:
-    - kube-scheduler.pdf
+    - concepts__scheduling-eviction__kube-scheduler.pdf
   golden_answer_keywords:
     - scheduler
     - filter
@@ -170,7 +190,7 @@
   demonstrates_feature: rerank
   expected_baseline: pass
   expected_with_feature: pass
-  notes: "Scheduler algorithm: naive retrieves kube-scheduler.pdf; reranker significantly boosts the precise filtering/scoring chunk. (validated: naive pass ✓)"
+  notes: "Scheduler algorithm: naive retrieves the kube-scheduler doc; reranker significantly boosts the precise filtering/scoring chunk."
 
 # ==================== HYDE (4 goldens — vague/layman phrasing; HyDE bridges vocabulary gap) ====================
 
@@ -178,7 +198,7 @@
   question: "Is there a way to isolate network traffic between services in a cluster?"
   intent: rag
   golden_sources:
-    - network-policies.html
+    - concepts__services-networking__network-policies.html
   golden_answer_keywords:
     - NetworkPolicy
     - ingress
@@ -186,13 +206,13 @@
   demonstrates_feature: hyde
   expected_baseline: fail
   expected_with_feature: pass
-  notes: "'Isolate traffic' vocabulary doesn't appear in the corpus; HyDE drafts a hypothetical answer mentioning NetworkPolicy, which retrieves network-policies.html."
+  notes: "'Isolate traffic' vocabulary doesn't appear in the corpus; HyDE drafts a hypothetical answer mentioning NetworkPolicy, which retrieves the NetworkPolicy concept doc."
 
 - id: q-014
   question: "How can I make sure a critical workload always has compute resources reserved?"
   intent: rag
   golden_sources:
-    - resource-management.html
+    - concepts__configuration__manage-resources-containers.html
   golden_answer_keywords:
     - requests
     - limits
@@ -200,15 +220,15 @@
   demonstrates_feature: hyde
   expected_baseline: fail
   expected_with_feature: pass
-  notes: "Vocabulary ('reserved', 'critical workload') absent from corpus. HyDE generates a draft about resource requests/limits/QoS classes. (original q-006, re-tagged from dense to hyde)"
+  notes: "Vocabulary ('reserved', 'critical workload') absent from corpus. HyDE generates a draft about resource requests/limits/QoS classes."
 
 - id: q-015
   question: "How do I make sure my app keeps running even if a server dies?"
   intent: rag
   golden_sources:
-    - deploy-intro.txt
-    - run-stateless-application-deployment.docx
-    - scale-intro.html
+    - tutorials__kubernetes-basics__deploy-app__deploy-intro.txt
+    - tasks__run-application__run-stateless-application-deployment.docx
+    - tutorials__kubernetes-basics__scale__scale-intro.html
   golden_answer_keywords:
     - deployment
     - replica
@@ -216,14 +236,14 @@
   demonstrates_feature: hyde
   expected_baseline: fail
   expected_with_feature: pass
-  notes: "Zero K8s tokens in question. HyDE drafts hypothetical mentioning 'replicas, deployments, scaling' — bridges vocabulary gap. (validated: naive=wrong sources, HyDE=deploy+scale docs ✓)"
+  notes: "Zero K8s tokens in question. HyDE drafts hypothetical mentioning 'replicas, deployments, scaling' — bridges vocabulary gap."
 
 - id: q-016
   question: "What stops a misbehaving tenant from using all the CPU on a shared computer?"
   intent: rag
   golden_sources:
-    - resource-quotas.txt
-    - limit-range.html
+    - concepts__policy__resource-quotas.txt
+    - concepts__policy__limit-range.html
   golden_answer_keywords:
     - quota
     - limit
@@ -231,7 +251,7 @@
   demonstrates_feature: hyde
   expected_baseline: fail
   expected_with_feature: pass
-  notes: "Pure layman framing — zero K8s tokens. HyDE generates hypothetical mentioning ResourceQuota/LimitRange → finds quota docs. (validated: naive=fail keywords, HyDE=pass ✓)"
+  notes: "Pure layman framing — zero K8s tokens. HyDE generates hypothetical mentioning ResourceQuota/LimitRange → finds quota docs."
 
 # ==================== CRAG (4 goldens — out-of-distribution; web fallback rescues) ====================
 
@@ -272,7 +292,7 @@
   demonstrates_feature: crag
   expected_baseline: fail
   expected_with_feature: pass
-  notes: "K8s 1.34 post-dates corpus — CRAG grades all chunks irrelevant and falls back to Tavily web search. (validated: naive=fail, CRAG+web=pass with real kubernetes.io URLs ✓)"
+  notes: "K8s 1.34 post-dates corpus — CRAG grades all chunks irrelevant and falls back to Tavily web search."
 
 - id: q-020
   question: "What are the steps to deploy ArgoCD on a fresh Kubernetes cluster?"
@@ -285,7 +305,7 @@
   demonstrates_feature: crag
   expected_baseline: fail
   expected_with_feature: pass
-  notes: "ArgoCD absent from corpus — CRAG detects no relevant K8s docs and Tavily web search rescues. (validated: naive=fail sources empty, CRAG=pass ✓)"
+  notes: "ArgoCD absent from corpus — CRAG detects no relevant K8s docs and Tavily web search rescues."
 
 # ==================== SELF-RAG (4 goldens — vague queries; reflect-refine improves answer) ====================
 
@@ -293,9 +313,9 @@
   question: "Tell me about pods"
   intent: rag
   golden_sources:
-    - pods.html
-    - pod-lifecycle.html
-    - troubleshooting-pods.html
+    - concepts__workloads__pods.html
+    - concepts__workloads__pods__pod-lifecycle.html
+    - tasks__debug__debug-application__debug-pods.html
   golden_answer_keywords:
     - container
     - lifecycle
@@ -325,8 +345,8 @@
   question: "explain"
   intent: rag
   golden_sources:
-    - kubectl__overview.pdf
-    - cheatsheet.txt
+    - reference__kubectl__overview.pdf
+    - reference__kubectl__cheatsheet.txt
   golden_answer_keywords:
     - kubectl
     - kubernetes
@@ -334,14 +354,14 @@
   demonstrates_feature: self_rag
   expected_baseline: fail
   expected_with_feature: pass
-  notes: "Single-word maximally vague query. Naive returns no useful K8s sources. Self-RAG refines to 'kubectl explain' command and retrieves kubectl docs (reflection_iterations=1). (validated ✓)"
+  notes: "Single-word maximally vague query. Naive returns no useful K8s sources. Self-RAG refines to 'kubectl explain' command and retrieves kubectl docs (reflection_iterations=1)."
 
 - id: q-024
   question: "what is wrong"
   intent: rag
   golden_sources:
-    - pod-v1.docx
-    - configure-pod-configmap.html
+    - reference__kubernetes-api__workload-resources__pod-v1.docx
+    - tasks__configure-pod-container__configure-pod-configmap.html
   golden_answer_keywords:
     - configmap
     - secret
@@ -349,7 +369,7 @@
   demonstrates_feature: self_rag
   expected_baseline: fail
   expected_with_feature: pass
-  notes: "Context-free 3-word query. Naive answers about JSON parsing errors (noise). Self-RAG refines to ConfigMap/Secret pod config question with 2 reflection iterations. (validated ✓)"
+  notes: "Context-free 3-word query. Naive answers about JSON parsing errors (noise). Self-RAG refines to ConfigMap/Secret pod config question with 2 reflection iterations."
 
 # ==================== SQL (4 goldens — Text2SQL auto-routing to Postgres ops DB) ====================
 
@@ -393,7 +413,7 @@
   demonstrates_feature: sql
   expected_baseline: pass
   expected_with_feature: pass
-  notes: "Aggregate COUNT over pods table — SQL router fires on naive too (intent classifier is profile-independent). pending_sql = PASS. (validated: pending_sql=SELECT COUNT(*) FROM pods WHERE status='Failed' ✓)"
+  notes: "Aggregate COUNT over pods table — SQL router fires on naive too (intent classifier is profile-independent). pending_sql = PASS. FROM pods WHERE status='Failed')"
 
 - id: q-028
   question: "Which on-call engineer has been paged the most times this month?"
@@ -407,7 +427,7 @@
   demonstrates_feature: sql
   expected_baseline: pass
   expected_with_feature: pass
-  notes: "GROUP BY + COUNT on oncall_logs table — Text2SQL handles aggregation. (validated: pending_sql with GROUP BY engineer query ✓)"
+  notes: "GROUP BY + COUNT on oncall_logs table — Text2SQL handles aggregation."
 
 # ==================== HYBRID RAG + SQL (4 goldens — fan-out: doc retrieval + DB query merged) ====================
 
@@ -457,7 +477,7 @@
   demonstrates_feature: hybrid_rag_sql
   expected_baseline: fail
   expected_with_feature: pass
-  notes: "Fan-out: SQL COUNT(alerts WHERE severity=P2 AND unresolved) + RAG for initial triage steps from runbook. (validated: pending_sql with P2 alert count query ✓)"
+  notes: "Fan-out: SQL COUNT(alerts WHERE severity=P2 AND unresolved) + RAG for initial triage steps from runbook."
 
 - id: q-032
   question: "What cluster has the most unresolved incidents and what is the standard remediation procedure?"
@@ -472,7 +492,7 @@
   demonstrates_feature: hybrid_rag_sql
   expected_baseline: fail
   expected_with_feature: pass
-  notes: "SQL GROUP BY cluster for unresolved incidents + RAG fetch of remediation runbook. (validated: pending_sql with GROUP BY cluster unresolved count ✓)"
+  notes: "SQL GROUP BY cluster for unresolved incidents + RAG fetch of remediation runbook."
 
 # ==================== WILD-CARD (4 goldens — varied expected_baseline and feature profile) ====================
 
@@ -480,8 +500,9 @@
   question: "How do I debug a CrashLoopBackOff?"
   intent: rag
   golden_sources:
-    - troubleshooting-pods.html
-    - pod-lifecycle.html
+    - tasks__debug__debug-application__debug-pods.html
+    - concepts__workloads__pods__pod-lifecycle.html
+    - incident-response-runbook.html
   golden_answer_keywords:
     - CrashLoopBackOff
     - kubectl logs
@@ -499,7 +520,7 @@
   question: "What are Kubernetes DaemonSets used for?"
   intent: rag
   golden_sources:
-    - daemonset.html
+    - concepts__workloads__controllers__daemonset.html
   golden_answer_keywords:
     - DaemonSet
     - node
@@ -507,14 +528,14 @@
   demonstrates_feature: wild
   expected_baseline: pass
   expected_with_feature: pass
-  notes: "Wild-card baseline: direct semantic match — DaemonSet concept question passes naive retrieval reliably. (validated: naive pass ✓)"
+  notes: "Wild-card baseline: direct semantic match — DaemonSet concept question passes naive retrieval reliably."
 
 - id: q-035
   question: "How do I expose a Kubernetes Deployment to external traffic?"
   intent: rag
   golden_sources:
-    - expose-intro.docx
-    - service.txt
+    - tutorials__kubernetes-basics__expose__expose-intro.docx
+    - concepts__services-networking__service.txt
   golden_answer_keywords:
     - LoadBalancer
     - Service
@@ -522,13 +543,13 @@
   demonstrates_feature: wild
   expected_baseline: pass
   expected_with_feature: pass
-  notes: "Wild-card multi-source: ingress + service + expose docs all relevant. Tests multi-doc retrieval breadth. (validated: naive pass ✓)"
+  notes: "Wild-card multi-source: ingress + service + expose docs all relevant. Tests multi-doc retrieval breadth."
 
 - id: q-036
   question: "What RBAC roles are recommended for restricting pod exec access?"
   intent: rag
   golden_sources:
-    - rbac-good-practices.pdf
+    - concepts__security__rbac-good-practices.pdf
   golden_answer_keywords:
     - RBAC
     - role
@@ -536,7 +557,7 @@
   demonstrates_feature: wild
   expected_baseline: pass
   expected_with_feature: pass
-  notes: "Wild-card: RBAC security question — sparse handles 'RBAC' literal, dense finds pod exec context. Tests security-doc retrieval. (validated: naive pass ✓)"
+  notes: "Wild-card: RBAC security question — sparse handles 'RBAC' literal, dense finds pod exec context. Tests security-doc retrieval."
 
 # ==================== ADDITIONAL GOLDENS (completing 40 total) ====================
 # 4 additional goldens to reach exactly 40, covering gaps in the distribution
@@ -551,13 +572,13 @@
   demonstrates_feature: sql
   expected_baseline: pass
   expected_with_feature: pass
-  notes: "Specific cluster name — SQL router detects the DB intent and generates a SELECT against the clusters table. (original q-003, re-tagged from sparse to sql)"
+  notes: "Specific cluster name — SQL router detects the DB intent and generates a SELECT against the clusters table."
 
 - id: q-038
   question: "How do I make my application handle more traffic automatically?"
   intent: rag
   golden_sources:
-    - horizontal-pod-autoscaler.html
+    - tasks__run-application__horizontal-pod-autoscale.html
   golden_answer_keywords:
     - autoscal
     - HPA
@@ -565,13 +586,13 @@
   demonstrates_feature: hyde
   expected_baseline: fail
   expected_with_feature: pass
-  notes: "Pure semantic paraphrase of horizontal pod autoscaling — no K8s tokens. HyDE drafts hypothetical answer about HPA/autoscaling to bridge vocabulary gap. (original q-006, re-tagged from dense to hyde)"
+  notes: "Pure semantic paraphrase of horizontal pod autoscaling — no K8s tokens. HyDE drafts hypothetical answer about HPA/autoscaling to bridge vocabulary gap."
 
 - id: q-039
   question: "How do I configure a liveness probe with an HTTP endpoint to detect application deadlocks?"
   intent: rag
   golden_sources:
-    - configure-liveness-readiness-startup-probes.docx
+    - tasks__configure-pod-container__configure-liveness-readiness-startup-probes.docx
   golden_answer_keywords:
     - liveness
     - livenessProbe
@@ -585,8 +606,8 @@
   question: "What are the security best practices for using RBAC and service accounts in Kubernetes?"
   intent: rag
   golden_sources:
-    - rbac-good-practices.pdf
-    - configure-service-account.txt
+    - concepts__security__rbac-good-practices.pdf
+    - tasks__configure-pod-container__configure-service-account.txt
   golden_answer_keywords:
     - RBAC
     - service account
@@ -595,3 +616,3520 @@
   expected_baseline: fail
   expected_with_feature: pass
   notes: "Needs RBAC concepts doc (dense semantic) AND service account tasks doc (sparse for 'serviceAccount' camelCase literal). Hybrid RRF ensures both sources appear."
+
+- id: q-041
+  question: "What is cluster-level logging in Kubernetes and why isn't the container runtime's native logging enough?"
+  intent: rag
+  golden_sources:
+    - concepts__cluster-administration__logging.pdf
+  golden_answer_keywords:
+    - "cluster-level logging"
+    - separate storage
+    - lifecycle
+    - node
+    - pod
+    - container
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Direct concept lookup from the logging architecture page."
+
+- id: q-042
+  question: "How do container engines typically implement basic application logging?"
+  intent: rag
+  golden_sources:
+    - concepts__cluster-administration__logging.pdf
+  golden_answer_keywords:
+    - standard output
+    - standard error
+    - streams
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Tests retrieval of the stdout/stderr logging mechanism."
+
+- id: q-043
+  question: "What format do Kubernetes system components use to emit metrics?"
+  intent: rag
+  golden_sources:
+    - concepts__cluster-administration__monitoring.docx
+  golden_answer_keywords:
+    - Prometheus format
+    - structured plain text
+    - metrics endpoint
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Grounded in the metrics page's opening paragraph."
+
+- id: q-044
+  question: "Which Kubernetes control plane components expose a /metrics endpoint?"
+  intent: rag
+  golden_sources:
+    - concepts__cluster-administration__monitoring.docx
+  golden_answer_keywords:
+    - "kube-controller-manager"
+    - "kube-proxy"
+    - "kube-apiserver"
+    - "kube-scheduler"
+    - kubelet
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Enumeration question over a specific list in the source."
+
+- id: q-045
+  question: "What is a ConfigMap used for in Kubernetes, and how do Pods consume it?"
+  intent: rag
+  golden_sources:
+    - concepts__configuration__configmap.html
+  golden_answer_keywords:
+    - "key-value pairs"
+    - environment variables
+    - "command-line arguments"
+    - volume
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Baseline definitional question, direct chunk match expected."
+
+- id: q-046
+  question: "Why should confidential data not be stored in a ConfigMap?"
+  intent: rag
+  golden_sources:
+    - concepts__configuration__configmap.html
+  golden_answer_keywords:
+    - secrecy
+    - encryption
+    - Secret
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Tests the caution note distinguishing ConfigMap from Secret."
+
+- id: q-047
+  question: "What is the difference between a resource request and a resource limit for a container?"
+  intent: rag
+  golden_sources:
+    - concepts__configuration__manage-resources-containers.html
+  golden_answer_keywords:
+    - "kube-scheduler"
+    - kubelet
+    - request
+    - limit
+    - enforce
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Core resource-management distinction, likely to separate naive from careful retrieval."
+
+- id: q-048
+  question: "How are Kubernetes Secrets stored by default, and what does that imply for cluster security?"
+  intent: rag
+  golden_sources:
+    - concepts__configuration__secret.txt
+  golden_answer_keywords:
+    - unencrypted
+    - etcd
+    - API server
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Security-relevant caution called out explicitly in the source."
+
+- id: q-049
+  question: "How is a Secret different from a ConfigMap in Kubernetes?"
+  intent: rag
+  golden_sources:
+    - concepts__configuration__secret.txt
+    - concepts__configuration__configmap.html
+  golden_answer_keywords:
+    - confidential data
+    - sensitive
+    - password
+    - token
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Cross-document comparison question — needs both sources to answer fully."
+
+- id: q-050
+  question: "What does a container image name typically consist of, and how does a registry hostname fit in?"
+  intent: rag
+  golden_sources:
+    - concepts__containers__images.html
+  golden_answer_keywords:
+    - registry hostname
+    - image name
+    - port number
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Naming-convention detail from the images concept page."
+
+- id: q-051
+  question: "What are the core control plane components of a Kubernetes cluster?"
+  intent: rag
+  golden_sources:
+    - concepts__overview__components.pdf
+  golden_answer_keywords:
+    - "kube-apiserver"
+    - etcd
+    - "kube-scheduler"
+    - "kube-controller-manager"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Architecture overview question, canonical component list."
+
+- id: q-052
+  question: "What role does etcd play in a Kubernetes cluster?"
+  intent: rag
+  golden_sources:
+    - concepts__overview__components.pdf
+  golden_answer_keywords:
+    - key value store
+    - consistent
+    - "highly-available"
+    - API server data
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Single-component focused follow-up to the components overview."
+
+- id: q-053
+  question: "Where does the name Kubernetes come from and what does it mean?"
+  intent: rag
+  golden_sources:
+    - concepts__overview__what-is-kubernetes.docx
+  golden_answer_keywords:
+    - Greek
+    - helmsman
+    - pilot
+    - K8s
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Trivia-style but directly grounded in the overview page."
+
+- id: q-054
+  question: "What problem does Kubernetes solve for organizations already using containers?"
+  intent: rag
+  golden_sources:
+    - concepts__overview__what-is-kubernetes.docx
+  golden_answer_keywords:
+    - manage the containers
+    - production environment
+    - orchestration
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Motivation section of the overview page."
+
+- id: q-055
+  question: "What is a LimitRange in Kubernetes and what problem does it solve within a namespace?"
+  intent: rag
+  golden_sources:
+    - concepts__policy__limit-range.html
+  golden_answer_keywords:
+    - LimitRange
+    - constrain
+    - resource allocations
+    - namespace
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Baseline policy-concept lookup."
+
+- id: q-056
+  question: "What does a ResourceQuota object constrain, and does it retroactively affect already-created resources?"
+  intent: rag
+  golden_sources:
+    - concepts__policy__resource-quotas.txt
+  golden_answer_keywords:
+    - aggregate resource consumption
+    - namespace
+    - already created resources
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Includes the caution note about quota changes not being retroactive."
+
+- id: q-057
+  question: "How can administrators separate resource usage between different teams sharing one Kubernetes cluster?"
+  intent: rag
+  golden_sources:
+    - concepts__policy__resource-quotas.txt
+  golden_answer_keywords:
+    - namespaces
+    - RBAC
+    - ResourceQuota
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Multi-tenancy motivation for resource quotas."
+
+- id: q-058
+  question: "What is the job of kube-scheduler in a Kubernetes cluster?"
+  intent: rag
+  golden_sources:
+    - concepts__scheduling-eviction__kube-scheduler.pdf
+  golden_answer_keywords:
+    - watches for newly created Pods
+    - no Node assigned
+    - best Node
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Direct scheduler-role definition."
+
+- id: q-059
+  question: "What triggers node-pressure eviction, and which resources does the kubelet monitor for it?"
+  intent: rag
+  golden_sources:
+    - concepts__scheduling-eviction__node-pressure-eviction.docx
+  golden_answer_keywords:
+    - memory
+    - disk space
+    - filesystem inodes
+    - kubelet
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Tests retrieval of the specific monitored resource list."
+
+- id: q-060
+  question: "Does node-pressure eviction respect a Pod's configured PodDisruptionBudget?"
+  intent: rag
+  golden_sources:
+    - concepts__scheduling-eviction__node-pressure-eviction.docx
+  golden_answer_keywords:
+    - does not respect
+    - PodDisruptionBudget
+    - terminationGracePeriodSeconds
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Specific caveat that a generic answer would likely get wrong."
+
+- id: q-061
+  question: "What happens when a high-priority Pod cannot be scheduled due to insufficient node resources?"
+  intent: rag
+  golden_sources:
+    - concepts__scheduling-eviction__pod-priority-preemption.html
+  golden_answer_keywords:
+    - preempt
+    - evict
+    - lower priority Pods
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Core preemption mechanic."
+
+- id: q-062
+  question: "Why might an administrator want to restrict which users can create Pods at high priority classes?"
+  intent: rag
+  golden_sources:
+    - concepts__scheduling-eviction__pod-priority-preemption.html
+  golden_answer_keywords:
+    - malicious user
+    - ResourceQuota
+    - highest possible priorities
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Security-adjacent caution from the priority/preemption page."
+
+- id: q-063
+  question: "What is the key security mechanism for controlling access to the Kubernetes API?"
+  intent: rag
+  golden_sources:
+    - concepts__security__overview.txt
+  golden_answer_keywords:
+    - control access
+    - Kubernetes API
+    - TLS
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Control-plane protection section."
+
+- id: q-064
+  question: "What is the principle of least privilege as it applies to Kubernetes RBAC design?"
+  intent: rag
+  golden_sources:
+    - concepts__security__rbac-good-practices.pdf
+  golden_answer_keywords:
+    - least privilege
+    - minimal RBAC rights
+    - service accounts
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Core RBAC good-practice principle."
+
+- id: q-065
+  question: "What does a Kubernetes Ingress object do, and what has the project recommended replacing it with?"
+  intent: rag
+  golden_sources:
+    - concepts__services-networking__ingress.docx
+  golden_answer_keywords:
+    - external access
+    - load balancing
+    - Gateway
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Includes the Gateway-API deprecation note, a detail a shallow answer would miss."
+
+- id: q-066
+  question: "At what layer of the network stack do Kubernetes NetworkPolicies operate?"
+  intent: rag
+  golden_sources:
+    - concepts__services-networking__network-policies.html
+  golden_answer_keywords:
+    - IP address
+    - port level
+    - layer 3
+    - layer 4
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "OSI-layer detail from the NetworkPolicy concept page."
+
+- id: q-067
+  question: "What is required of a cluster's networking setup before NetworkPolicies can actually take effect?"
+  intent: rag
+  golden_sources:
+    - concepts__services-networking__network-policies.html
+  golden_answer_keywords:
+    - network plugin
+    - supports NetworkPolicy enforcement
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Prerequisite easy to miss without retrieving the right chunk."
+
+- id: q-068
+  question: "Why does Kubernetes use a Service instead of having clients talk to Pods directly?"
+  intent: rag
+  golden_sources:
+    - concepts__services-networking__service.txt
+  golden_answer_keywords:
+    - "single outward-facing endpoint"
+    - Pods dynamically
+    - service discovery
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Motivation for the Service abstraction."
+
+- id: q-069
+  question: "What is the difference between a PersistentVolume and a PersistentVolumeClaim?"
+  intent: rag
+  golden_sources:
+    - concepts__storage__persistent-volumes.pdf
+  golden_answer_keywords:
+    - PersistentVolume
+    - PersistentVolumeClaim
+    - provisioned
+    - lifecycle independent
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Core PV/PVC distinction."
+
+- id: q-070
+  question: "What does a StorageClass let a cluster administrator describe?"
+  intent: rag
+  golden_sources:
+    - concepts__storage__storage-classes.docx
+  golden_answer_keywords:
+    - classes of storage
+    - provisioner
+    - reclaimPolicy
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Direct definitional match."
+
+- id: q-071
+  question: "What is a DaemonSet used for, and what happens to its Pods when a node is removed from the cluster?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__daemonset.html
+  golden_answer_keywords:
+    - "node-local"
+    - every Node
+    - garbage collected
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Lifecycle detail tied to node membership."
+
+- id: q-072
+  question: "What is the relationship between a Deployment and a ReplicaSet in Kubernetes?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__deployment.txt
+  golden_answer_keywords:
+    - Deployment Controller
+    - ReplicaSets
+    - desired state
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Core controller-hierarchy question."
+
+- id: q-073
+  question: "Should you directly manage ReplicaSets that are owned by a Deployment?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__deployment.txt
+  golden_answer_keywords:
+    - Do not manage
+    - ReplicaSets owned by a Deployment
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Explicit warning note in the source, tests precise retrieval over paraphrase."
+
+- id: q-074
+  question: "What happens to a Job's Pods once the specified number of successful completions is reached?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__job.pdf
+  golden_answer_keywords:
+    - "one-off tasks"
+    - run to completion
+    - successful completions
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Job lifecycle/completion semantics."
+
+- id: q-075
+  question: "What is the difference between suspending a Job and deleting it?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__job.pdf
+  golden_answer_keywords:
+    - Suspending a Job
+    - delete its active Pods
+    - resumed
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Fine distinction that requires the specific chunk, not general knowledge."
+
+- id: q-076
+  question: "How does a StatefulSet differ from a Deployment in terms of Pod identity?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__statefulset.docx
+  golden_answer_keywords:
+    - sticky identity
+    - persistent identifier
+    - not interchangeable
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Core StatefulSet-vs-Deployment distinction."
+
+- id: q-077
+  question: "What is a Pod in Kubernetes and what can it contain besides application containers?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__pods.html
+  golden_answer_keywords:
+    - smallest deployable units
+    - init containers
+    - ephemeral containers
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Baseline definition, already covered by q-001 but phrased to also probe init/ephemeral containers."
+
+- id: q-078
+  question: "What are the phases a Pod moves through during its lifecycle?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__pods__pod-lifecycle.html
+  golden_answer_keywords:
+    - Pending
+    - Running
+    - Succeeded
+    - Failed
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Direct phase enumeration."
+
+- id: q-079
+  question: "What happens to the Pods running on a Node if that Node dies?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__pods__pod-lifecycle.html
+  golden_answer_keywords:
+    - Node dies
+    - marked for deletion
+    - terminated
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Failure-mode question grounded in the lifecycle page."
+
+- id: q-080
+  question: "What is the target MTTR and acknowledgement time for a P1 incident under this runbook?"
+  intent: rag
+  golden_sources:
+    - incident-response-runbook.html
+  golden_answer_keywords:
+    - P1
+    - Critical
+    - 5 minutes
+    - 60 minutes
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Ops-domain question, distinct style from the K8s concept questions."
+
+- id: q-081
+  question: "What distinguishes a P2 incident from a P1 incident in the severity classification?"
+  intent: rag
+  golden_sources:
+    - incident-response-runbook.html
+  golden_answer_keywords:
+    - P2
+    - Major
+    - partial degradation
+    - elevated error rate
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Severity-tier comparison, same source family as the P1 question."
+
+- id: q-082
+  question: "When does the on-call rotation handover happen, and what is required for it to be valid?"
+  intent: rag
+  golden_sources:
+    - oncall-escalation-policy.html
+  golden_answer_keywords:
+    - Monday
+    - "10:00 UTC"
+    - live handover call
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Specific operational detail from the escalation policy."
+
+- id: q-083
+  question: "Why is the incident commander for a P1 event a different person from the primary on-call responder?"
+  intent: rag
+  golden_sources:
+    - oncall-escalation-policy.html
+  golden_answer_keywords:
+    - incident commander
+    - not the same person
+    - coordination
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Rationale question, requires the specific reasoning sentence."
+
+- id: q-084
+  question: "How do you set up kubectl autocompletion for the bash shell?"
+  intent: rag
+  golden_sources:
+    - reference__kubectl__cheatsheet.txt
+  golden_answer_keywords:
+    - kubectl completion bash
+    - autocomplete
+    - bashrc
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Procedural command lookup from the cheat sheet."
+
+- id: q-085
+  question: "Where does kubectl look for its configuration file by default, and how can you override that?"
+  intent: rag
+  golden_sources:
+    - reference__kubectl__overview.pdf
+  golden_answer_keywords:
+    - $HOME/.kube
+    - KUBECONFIG
+    - "--kubeconfig"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Config-resolution detail from the kubectl overview."
+
+- id: q-086
+  question: "What does a Kubernetes ServiceAccount bind together?"
+  intent: rag
+  golden_sources:
+    - reference__kubernetes-api__authentication-resources__service-account-v1.docx
+  golden_answer_keywords:
+    - a name
+    - principal
+    - authenticated and authorized
+    - secrets
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Direct API-reference definition, tests retrieval of terse reference-style prose."
+
+- id: q-087
+  question: "What are the binaryData and data fields on a ConfigMap object used for, and can their keys overlap?"
+  intent: rag
+  golden_sources:
+    - reference__kubernetes-api__config-and-storage-resources__config-map-v1.html
+  golden_answer_keywords:
+    - binaryData
+    - must not overlap
+    - "UTF-8"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "API-reference field-level detail, only answerable from the exact reference doc."
+
+- id: q-088
+  question: "According to the Kubernetes API reference, what does a Service consist of at a low level?"
+  intent: rag
+  golden_sources:
+    - reference__kubernetes-api__service-resources__service-v1.txt
+  golden_answer_keywords:
+    - local port
+    - selector
+    - proxy
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "API-reference phrasing, deliberately terse to test retrieval over generation fluency."
+
+- id: q-089
+  question: "What does the selector field on a DeploymentSpec do?"
+  intent: rag
+  golden_sources:
+    - reference__kubernetes-api__workload-resources__deployment-v1.pdf
+  golden_answer_keywords:
+    - Label selector
+    - ReplicaSets
+    - "pod template's labels"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "API-reference field detail for Deployment."
+
+- id: q-090
+  question: "What top-level fields does a Kubernetes Pod API object have?"
+  intent: rag
+  golden_sources:
+    - reference__kubernetes-api__workload-resources__pod-v1.docx
+  golden_answer_keywords:
+    - metadata
+    - spec
+    - status
+    - PodSpec
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "This is by far the largest signal document (270 chunks); tests whether retrieval surfaces the right slice of a huge reference page."
+
+- id: q-091
+  question: "Is the Kubernetes Dashboard still actively maintained?"
+  intent: rag
+  golden_sources:
+    - tasks__access-application-cluster__web-ui-dashboard.html
+  golden_answer_keywords:
+    - deprecated and unmaintained
+    - archived
+    - Headlamp
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Recency/status detail that a stale general-knowledge answer would get wrong."
+
+- id: q-092
+  question: "What object do you use to set memory and CPU quotas for a namespace?"
+  intent: rag
+  golden_sources:
+    - tasks__administer-cluster__manage-resources__quota-memory-cpu-namespace.txt
+  golden_answer_keywords:
+    - ResourceQuota object
+    - namespace
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Task-page procedural question."
+
+- id: q-093
+  question: "What two things does using multiple Kubernetes namespaces provide?"
+  intent: rag
+  golden_sources:
+    - tasks__administer-cluster__namespaces-walkthrough.pdf
+  golden_answer_keywords:
+    - scope for Names
+    - authorization and policy
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Direct two-item list from the namespaces walkthrough."
+
+- id: q-094
+  question: "Why does Kubernetes provide liveness probes for long-running applications?"
+  intent: rag
+  golden_sources:
+    - tasks__configure-pod-container__configure-liveness-readiness-startup-probes.docx
+  golden_answer_keywords:
+    - broken states
+    - cannot recover
+    - restarted
+    - liveness probes
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Motivation for liveness probes specifically (vs readiness/startup)."
+
+- id: q-095
+  question: "Why would you decouple configuration artifacts from image content using a ConfigMap?"
+  intent: rag
+  golden_sources:
+    - tasks__configure-pod-container__configure-pod-configmap.html
+  golden_answer_keywords:
+    - decouple configuration
+    - portable
+    - local development
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Task-page rationale, overlaps conceptually with the ConfigMap concept page but different source."
+
+- id: q-096
+  question: "What identity does a service account provide, and what object does it map to?"
+  intent: rag
+  golden_sources:
+    - tasks__configure-pod-container__configure-service-account.txt
+  golden_answer_keywords:
+    - identity for processes
+    - ServiceAccount object
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Task-guide phrasing of the ServiceAccount concept."
+
+- id: q-097
+  question: "What is the first command to run when debugging a Pod that isn't behaving correctly?"
+  intent: rag
+  golden_sources:
+    - tasks__debug__debug-application__debug-pods.html
+  golden_answer_keywords:
+    - kubectl describe pods
+    - current state
+    - recent events
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Practical debugging command, high-value for an ops-focused RAG system."
+
+- id: q-098
+  question: "What is the difference between horizontal and vertical scaling for a Kubernetes workload?"
+  intent: rag
+  golden_sources:
+    - tasks__run-application__horizontal-pod-autoscale.html
+  golden_answer_keywords:
+    - deploy more Pods
+    - vertical scaling
+    - more resources
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Core HPA concept distinction."
+
+- id: q-099
+  question: "Can a DaemonSet be scaled by a HorizontalPodAutoscaler?"
+  intent: rag
+  golden_sources:
+    - tasks__run-application__horizontal-pod-autoscale.html
+  golden_answer_keywords:
+    - does not apply
+    - "objects that can't be scaled"
+    - DaemonSet
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Specific exclusion detail, tests precision over a plausible-sounding wrong answer."
+
+- id: q-100
+  question: "What Kubernetes objects are used together to run a single-instance stateful MySQL application?"
+  intent: rag
+  golden_sources:
+    - tasks__run-application__run-single-instance-stateful-application.pdf
+  golden_answer_keywords:
+    - PersistentVolume
+    - Deployment
+    - MySQL
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Task-page objectives list."
+
+- id: q-101
+  question: "What are the basic steps to create and inspect an nginx Deployment with kubectl?"
+  intent: rag
+  golden_sources:
+    - tasks__run-application__run-stateless-application-deployment.docx
+  golden_answer_keywords:
+    - nginx deployment
+    - kubectl
+    - list information
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Procedural walkthrough question."
+
+- id: q-102
+  question: "What four skills does the Kubernetes Basics tutorial series teach?"
+  intent: rag
+  golden_sources:
+    - tutorials__kubernetes-basics.html
+  golden_answer_keywords:
+    - Deploy
+    - Scale
+    - Update
+    - Debug
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Tutorial objectives list, tests enumeration accuracy."
+
+- id: q-103
+  question: "What is a Deployment responsible for according to the kubectl basics tutorial?"
+  intent: rag
+  golden_sources:
+    - tutorials__kubernetes-basics__deploy-app__deploy-intro.txt
+  golden_answer_keywords:
+    - creating and updating instances
+    - application
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Tutorial-level phrasing, distinct source from the concept-level deployment.txt."
+
+- id: q-104
+  question: "What information does a Pod carry that lets Kubernetes track and run it, according to the basics tutorial?"
+  intent: rag
+  golden_sources:
+    - tutorials__kubernetes-basics__explore__explore-intro.pdf
+  golden_answer_keywords:
+    - shared storage
+    - IP address
+    - how to run
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Tutorial-level Pod description."
+
+- id: q-105
+  question: "Why are Kubernetes Pods described as 'mortal', and how does a Service help with that?"
+  intent: rag
+  golden_sources:
+    - tutorials__kubernetes-basics__expose__expose-intro.docx
+  golden_answer_keywords:
+    - mortal
+    - lifecycle
+    - Replicaset
+    - desired state
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Tutorial framing of Pod ephemerality and the Service's role."
+
+- id: q-106
+  question: "How do you create a Deployment with multiple replicas from the start using kubectl?"
+  intent: rag
+  golden_sources:
+    - tutorials__kubernetes-basics__scale__scale-intro.html
+  golden_answer_keywords:
+    - "--replicas parameter"
+    - kubectl create deployment
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Direct command-flag lookup."
+
+- id: q-107
+  question: "How do rolling updates let a Deployment update with zero downtime?"
+  intent: rag
+  golden_sources:
+    - tutorials__kubernetes-basics__update__update-intro.txt
+  golden_answer_keywords:
+    - rolling updates
+    - zero downtime
+    - incrementally updating
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Rolling-update mechanic from the tutorial."
+
+- id: q-108
+  question: "What does applying Pod Security Standards at the cluster level do, compared to the namespace level?"
+  intent: rag
+  golden_sources:
+    - tutorials__security__cluster-level-pss.pdf
+  golden_answer_keywords:
+    - admission controller
+    - all namespaces
+    - standard configuration
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Cluster-vs-namespace scope distinction for Pod Security Standards."
+
+- id: q-109
+  question: "How does Kubernetes let Pods communicate with each other regardless of which node they run on?"
+  intent: rag
+  golden_sources:
+    - tutorials__services__connect-applications-service.docx
+  golden_answer_keywords:
+    - "cluster-private IP address"
+    - without NAT
+    - localhost
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Networking-model question — this is the same source that showed up as the correctly-promoted rank-1 result in Scene 3's hybrid+rerank test."
+
+- id: q-110
+  question: "What Kubernetes concepts should you be familiar with before managing applications with StatefulSets?"
+  intent: rag
+  golden_sources:
+    - tutorials__stateful-application__basic-stateful-set.html
+  golden_answer_keywords:
+    - Cluster DNS
+    - Headless Services
+    - PersistentVolumes
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Tutorial prerequisites list."
+
+- id: q-111
+  question: "What is the difference between a Job and a DaemonSet in terms of how many times a Pod runs?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__job.pdf
+    - concepts__workloads__controllers__daemonset.html
+  golden_answer_keywords:
+    - run to completion
+    - every Node
+    - "node-local"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Cross-controller comparison, second pass."
+
+- id: q-112
+  question: "What is the difference between a liveness probe and a readiness probe?"
+  intent: rag
+  golden_sources:
+    - tasks__configure-pod-container__configure-liveness-readiness-startup-probes.docx
+  golden_answer_keywords:
+    - liveness probes
+    - readiness
+    - restarted
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Probe-type distinction within the same source."
+
+- id: q-113
+  question: "Why might you use an Ingress instead of exposing a Service directly?"
+  intent: rag
+  golden_sources:
+    - concepts__services-networking__ingress.docx
+    - concepts__services-networking__service.txt
+  golden_answer_keywords:
+    - HTTP
+    - hostnames
+    - paths
+    - "single outward-facing endpoint"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Ingress-vs-Service layering question."
+
+- id: q-114
+  question: "What happens to a StatefulSet's persistent identifier when one of its Pods is rescheduled?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__statefulset.docx
+  golden_answer_keywords:
+    - persistent identifier
+    - maintains
+    - rescheduling
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Failure/rescheduling angle on StatefulSet identity."
+
+- id: q-115
+  question: "What is a ReplicaSet's role when a Deployment rolls out a new version?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__deployment.txt
+  golden_answer_keywords:
+    - new ReplicaSets
+    - rollout
+    - creates Pods
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Rollout-mechanics angle, distinct from the ownership-warning question."
+
+- id: q-116
+  question: "Why does Kubernetes recommend against storing PIDs or hostnames when identifying a Pod for scaling purposes?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__pods.html
+    - concepts__workloads__pods__pod-lifecycle.html
+  golden_answer_keywords:
+    - ephemeral
+    - unique ID
+    - UID
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Ephemerality-driven design rationale across the two Pod pages."
+
+- id: q-117
+  question: "What must be true of a namespace's network plugin before NetworkPolicies restricting traffic between Pods will actually be enforced?"
+  intent: rag
+  golden_sources:
+    - concepts__services-networking__network-policies.html
+  golden_answer_keywords:
+    - network plugin
+    - supports NetworkPolicy enforcement
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Rephrased prerequisite check, second angle on the same fact."
+
+- id: q-118
+  question: "What is the purpose of a PriorityClass in Kubernetes scheduling?"
+  intent: rag
+  golden_sources:
+    - concepts__scheduling-eviction__pod-priority-preemption.html
+  golden_answer_keywords:
+    - PriorityClasses
+    - priorityClassName
+    - importance
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "PriorityClass mechanics, distinct from the preemption-security question."
+
+- id: q-119
+  question: "What is the difference between soft and hard eviction thresholds during node-pressure eviction?"
+  intent: rag
+  golden_sources:
+    - concepts__scheduling-eviction__node-pressure-eviction.docx
+  golden_answer_keywords:
+    - soft eviction thresholds
+    - hard eviction thresholds
+    - "eviction-max-pod-grace-period"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Second, more specific angle on node-pressure eviction."
+
+- id: q-120
+  question: "Can a StorageClass's reclaim policy affect what happens to underlying storage after a PersistentVolumeClaim is deleted?"
+  intent: rag
+  golden_sources:
+    - concepts__storage__storage-classes.docx
+    - concepts__storage__persistent-volumes.pdf
+  golden_answer_keywords:
+    - reclaimPolicy
+    - PersistentVolume
+    - provisioned
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Cross-document storage-lifecycle question."
+
+- id: q-121
+  question: "What is the purpose of the imagePullSecrets field on a ServiceAccount?"
+  intent: rag
+  golden_sources:
+    - reference__kubernetes-api__authentication-resources__service-account-v1.docx
+  golden_answer_keywords:
+    - imagePullSecrets
+    - LocalObjectReference
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Second API-reference field detail for ServiceAccount."
+
+- id: q-122
+  question: "What does the status field on a Kubernetes Deployment object represent?"
+  intent: rag
+  golden_sources:
+    - reference__kubernetes-api__workload-resources__deployment-v1.pdf
+  golden_answer_keywords:
+    - DeploymentStatus
+    - most recently observed status
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Second API-reference field for Deployment, spec vs status distinction."
+
+- id: q-123
+  question: "According to the Pod API reference, who populates the status field of a Pod and can a client write to it directly?"
+  intent: rag
+  golden_sources:
+    - reference__kubernetes-api__workload-resources__pod-v1.docx
+  golden_answer_keywords:
+    - Populated by the system
+    - "Read-only"
+    - PodStatus
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Second question over the large Pod API reference doc, different field than the top-level one."
+
+- id: q-124
+  question: "What are the two main categories of Kubernetes cluster components described in the components overview?"
+  intent: rag
+  golden_sources:
+    - concepts__overview__components.pdf
+  golden_answer_keywords:
+    - Control Plane Components
+    - Node Components
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Top-level categorization, distinct from the individual-component questions."
+
+- id: q-125
+  question: "What is the purpose of the cloud-controller-manager, and is it required in every cluster?"
+  intent: rag
+  golden_sources:
+    - concepts__overview__components.pdf
+  golden_answer_keywords:
+    - "cloud-controller-manager"
+    - optional
+    - cloud provider
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Optional-component detail from the components page."
+
+- id: q-126
+  question: "What kind of workloads is a Kubernetes Deployment best suited for, versus a StatefulSet?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__deployment.txt
+    - concepts__workloads__controllers__statefulset.docx
+  golden_answer_keywords:
+    - "doesn't maintain state"
+    - stateful applications
+    - sticky identity
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Deployment-vs-StatefulSet use-case comparison."
+
+- id: q-127
+  question: "What is the significance of a StorageClass object's name?"
+  intent: rag
+  golden_sources:
+    - concepts__storage__storage-classes.docx
+  golden_answer_keywords:
+    - significant
+    - "re-request"
+    - particular class
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Second angle on StorageClass naming."
+
+- id: q-128
+  question: "Why would a cluster operator use a LimitRange in addition to a ResourceQuota?"
+  intent: rag
+  golden_sources:
+    - concepts__policy__limit-range.html
+    - concepts__policy__resource-quotas.txt
+  golden_answer_keywords:
+    - single object cannot monopolize
+    - constrain
+    - namespace
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "LimitRange-vs-ResourceQuota scope distinction, cross-document."
+
+- id: q-129
+  question: "What does the P3 severity classification mean in the incident response runbook, and what is its acknowledgement window?"
+  intent: rag
+  golden_sources:
+    - incident-response-runbook.html
+  golden_answer_keywords:
+    - P3
+    - Minor
+    - 1 business day
+    - 3 days
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Third severity tier, completes coverage of the classification table."
+
+- id: q-130
+  question: "What happens if a handover between on-call engineers is not acknowledged?"
+  intent: rag
+  golden_sources:
+    - oncall-escalation-policy.html
+  golden_answer_keywords:
+    - unacknowledged handover
+    - outgoing engineer
+    - on the hook
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Failure-mode question on the handover process."
+
+- id: q-131
+  question: "What is Level 2 in the on-call escalation ladder, and when is it paged?"
+  intent: rag
+  golden_sources:
+    - oncall-escalation-policy.html
+  golden_answer_keywords:
+    - Level 2
+    - "Secondary on-call engineer"
+    - paged automatically
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Escalation-ladder detail, second angle."
+
+- id: q-132
+  question: "How do you check which version of Kubernetes your kubectl client is talking to?"
+  intent: rag
+  golden_sources:
+    - reference__kubectl__overview.pdf
+    - reference__kubectl__cheatsheet.txt
+  golden_answer_keywords:
+    - kubectl version
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Simple but concrete command-lookup question."
+
+- id: q-133
+  question: "What is the difference between kubectl describe and kubectl logs when debugging a Pod?"
+  intent: rag
+  golden_sources:
+    - tasks__debug__debug-application__debug-pods.html
+  golden_answer_keywords:
+    - kubectl describe pods
+    - recent events
+    - state of the containers
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Debugging-workflow distinction."
+
+- id: q-134
+  question: "What must be true of a cluster before you can dynamically provision storage with a StorageClass?"
+  intent: rag
+  golden_sources:
+    - concepts__storage__storage-classes.docx
+  golden_answer_keywords:
+    - dynamically provisioned
+    - provisioner
+    - PersistentVolumeClaim
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Prerequisite/mechanics question on dynamic provisioning."
+
+- id: q-135
+  question: "What does horizontal pod autoscaling do when load decreases below the configured minimum threshold?"
+  intent: rag
+  golden_sources:
+    - tasks__run-application__horizontal-pod-autoscale.html
+  golden_answer_keywords:
+    - scale back down
+    - configured minimum
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Scale-down behavior, distinct from the scale-up and DaemonSet-exclusion questions."
+
+- id: q-136
+  question: "What is the purpose of a headless Service in the context of a StatefulSet?"
+  intent: rag
+  golden_sources:
+    - tutorials__stateful-application__basic-stateful-set.html
+  golden_answer_keywords:
+    - Headless Services
+    - Cluster DNS
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "StatefulSet networking prerequisite."
+
+- id: q-137
+  question: "What does it mean that Kubernetes gives every Pod its own cluster-private IP address?"
+  intent: rag
+  golden_sources:
+    - tutorials__services__connect-applications-service.docx
+  golden_answer_keywords:
+    - "cluster-private IP address"
+    - without NAT
+    - explicitly create links
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Second angle on the pod-networking model, complements the first connect-applications question."
+
+- id: q-138
+  question: "What is the objective of the 'Viewing Pods and Nodes' module in the Kubernetes Basics tutorial?"
+  intent: rag
+  golden_sources:
+    - tutorials__kubernetes-basics__explore__explore-intro.pdf
+  golden_answer_keywords:
+    - Learn about Kubernetes Pods
+    - Learn about Kubernetes Nodes
+    - Troubleshoot
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Tutorial-objectives question, distinct source from the general basics overview."
+
+- id: q-139
+  question: "What is required on your workstation before applying Pod Security Standards at the cluster level using the tutorial?"
+  intent: rag
+  golden_sources:
+    - tutorials__security__cluster-level-pss.pdf
+  golden_answer_keywords:
+    - kind
+    - kubectl
+    - Install
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Prerequisites for the cluster-level PSS tutorial."
+
+- id: q-140
+  question: "What Pod-level securityContext fields must be unset if a Pod's OS field is set to windows?"
+  intent: rag
+  golden_sources:
+    - reference__kubernetes-api__workload-resources__pod-v1.docx
+  golden_answer_keywords:
+    - hostPID
+    - hostIPC
+    - seLinuxOptions
+    - seccompProfile
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Deep API-reference field detail, requires retrieving a specific mid-document chunk, not the opening summary."
+
+- id: q-141
+  question: "What does the backoffLimit field control on a Kubernetes Job?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__job.pdf
+  golden_answer_keywords:
+    - backoffLimit
+    - retry
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Job spec field grounded in the example Job manifest shown in the source."
+
+- id: q-142
+  question: "How do you view the raw kubeconfig, including embedded certificate data, with kubectl?"
+  intent: rag
+  golden_sources:
+    - reference__kubectl__cheatsheet.txt
+  golden_answer_keywords:
+    - "kubectl config view --raw"
+    - "client-certificate-data"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Specific cheat-sheet command for raw kubeconfig inspection."
+
+- id: q-143
+  question: "In what order does a StatefulSet create its Pods when you have n replicas?"
+  intent: rag
+  golden_sources:
+    - tutorials__stateful-application__basic-stateful-set.html
+  golden_answer_keywords:
+    - strict order
+    - sequentially
+    - "{0..n-1}"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Ordered-creation guarantee, a defining StatefulSet property."
+
+- id: q-144
+  question: "What happens if a PersistentVolumeClaim requests 100Gi but the cluster only has 50Gi PersistentVolumes available?"
+  intent: rag
+  golden_sources:
+    - concepts__storage__persistent-volumes.pdf
+  golden_answer_keywords:
+    - remain unbound
+    - matching volume does not exist
+    - bound as matching volumes become available
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Binding-failure scenario, a concrete numeric example from the source."
+
+- id: q-145
+  question: "What is a ClaimRef in the context of PersistentVolume binding?"
+  intent: rag
+  golden_sources:
+    - concepts__storage__persistent-volumes.pdf
+  golden_answer_keywords:
+    - ClaimRef
+    - "bi-directional binding"
+    - "one-to-one mapping"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Specific binding-mechanism term from the PV concept page."
+
+- id: q-146
+  question: "How does the matchLabels selector field relate to matchExpressions on a Deployment?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__deployment.txt
+  golden_answer_keywords:
+    - matchLabels
+    - matchExpressions
+    - "operator is \"In\""
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Selector-semantics detail, requires the specific mid-document explanation."
+
+- id: q-147
+  question: "What are the possible values for a Pod's phase field, and what does each one mean?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__pods__pod-lifecycle.html
+  golden_answer_keywords:
+    - Pending
+    - Running
+    - Succeeded
+    - Failed
+    - Unknown
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Full five-value phase enumeration with meanings, deeper than the earlier phase-listing question."
+
+- id: q-148
+  question: "Is the Pod phase intended to be a comprehensive summary of container state?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__pods__pod-lifecycle.html
+  golden_answer_keywords:
+    - not intended to be a comprehensive rollup
+    - tightly guarded
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Explicit caveat about what the phase field does and does not represent."
+
+- id: q-149
+  question: "What characters are allowed in a filename when creating a ConfigMap from a directory of files?"
+  intent: rag
+  golden_sources:
+    - tasks__configure-pod-container__configure-pod-configmap.html
+  golden_answer_keywords:
+    - letters
+    - digits
+    - acceptable characters
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Specific validation-rule detail from the ConfigMap task page."
+
+- id: q-150
+  question: "Does kubectl print an error if you try to create a ConfigMap from a file with an invalid filename?"
+  intent: rag
+  golden_sources:
+    - tasks__configure-pod-container__configure-pod-configmap.html
+  golden_answer_keywords:
+    - does not print an error
+    - invalid filename
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Non-obvious silent-failure behavior explicitly called out in the source."
+
+- id: q-151
+  question: "What is the default Service type if you don't specify one, and what does it get assigned?"
+  intent: rag
+  golden_sources:
+    - concepts__services-networking__service.txt
+  golden_answer_keywords:
+    - ClusterIP
+    - cluster IP
+    - virtual IP address
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Default Service type and IP-assignment mechanism."
+
+- id: q-152
+  question: "What must be true of a Kubernetes Service object's name?"
+  intent: rag
+  golden_sources:
+    - concepts__services-networking__service.txt
+  golden_answer_keywords:
+    - valid RFC 1123 label name
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Naming-constraint detail for Service objects."
+
+- id: q-153
+  question: "Can a Service's targetPort reference a named port defined on the Pod instead of a number?"
+  intent: rag
+  golden_sources:
+    - concepts__services-networking__service.txt
+  golden_answer_keywords:
+    - Port definitions
+    - names
+    - targetPort attribute
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Named-port feature, a detail easy to miss without the specific chunk."
+
+- id: q-154
+  question: "What is the difference between how a Job and a CronJob are triggered?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__job.pdf
+  golden_answer_keywords:
+    - CronJob
+    - on a schedule
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Job-vs-CronJob distinction noted directly in the Job concept page."
+
+- id: q-155
+  question: "What events would you expect to see in kubectl describe output for a Job that ran and completed successfully?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__job.pdf
+  golden_answer_keywords:
+    - SuccessfulCreate
+    - Job completed
+    - "job-controller"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Grounded in the literal example event log shown in the source."
+
+- id: q-156
+  question: "How do you switch kubectl's active context to a different cluster?"
+  intent: rag
+  golden_sources:
+    - reference__kubectl__cheatsheet.txt
+  golden_answer_keywords:
+    - "kubectl config use-context"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Context-switching command from the cheat sheet."
+
+- id: q-157
+  question: "How do you list all the user entries defined in your kubeconfig?"
+  intent: rag
+  golden_sources:
+    - reference__kubectl__cheatsheet.txt
+  golden_answer_keywords:
+    - kubectl config view
+    - users
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "kubeconfig-inspection command, distinct from the raw-cert-viewing question."
+
+- id: q-158
+  question: "Once a PersistentVolumeClaim is bound, can it be rebound to a different volume later?"
+  intent: rag
+  golden_sources:
+    - concepts__storage__persistent-volumes.pdf
+  golden_answer_keywords:
+    - binds are exclusive
+    - "one-to-one mapping"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Binding-exclusivity rule."
+
+- id: q-159
+  question: "What does a StatefulSet's headless Service's ClusterIP field look like, and why?"
+  intent: rag
+  golden_sources:
+    - tutorials__stateful-application__basic-stateful-set.html
+  golden_answer_keywords:
+    - ClusterIP
+    - None
+    - headless
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Concrete detail from the tutorial's example output (CLUSTER-IP shows None)."
+
+- id: q-160
+  question: "What command would you use to watch StatefulSet Pods being created in real time?"
+  intent: rag
+  golden_sources:
+    - tutorials__stateful-application__basic-stateful-set.html
+  golden_answer_keywords:
+    - "kubectl get pods --watch"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Practical CLI command from the tutorial's first-terminal workflow."
+
+- id: q-161
+  question: "What is the purpose of an init container in a Pod?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__pods.html
+  golden_answer_keywords:
+    - init containers
+    - run during Pod startup
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Init-container purpose, a sub-detail of the Pod concept page not yet covered."
+
+- id: q-162
+  question: "What is an ephemeral container used for, and when would you add one to a running Pod?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__pods.html
+  golden_answer_keywords:
+    - ephemeral containers
+    - inject
+    - debugging a running Pod
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Ephemeral-container use case, distinct from init containers."
+
+- id: q-163
+  question: "What image pull policy values are available on a Kubernetes container, and what does IfNotPresent mean?"
+  intent: rag
+  golden_sources:
+    - concepts__containers__images.html
+  golden_answer_keywords:
+    - imagePullPolicy
+    - IfNotPresent
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Image pull policy, grounded via the pi Job manifest example (imagePullPolicy: IfNotPresent) cross-checked against the images concept page."
+
+- id: q-164
+  question: "What is the difference between the port and targetPort fields on a Kubernetes Service?"
+  intent: rag
+  golden_sources:
+    - concepts__services-networking__service.txt
+  golden_answer_keywords:
+    - port
+    - targetPort
+    - By default
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Port-vs-targetPort field distinction, a common source of Service misconfiguration."
+
+- id: q-165
+  question: "What is a rolling update strategy, and how does it avoid downtime during a Deployment update?"
+  intent: rag
+  golden_sources:
+    - tutorials__kubernetes-basics__update__update-intro.txt
+    - concepts__workloads__controllers__deployment.txt
+  golden_answer_keywords:
+    - rolling updates
+    - incrementally
+    - zero downtime
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Cross-document rolling-update question combining the tutorial and concept pages."
+
+- id: q-166
+  question: "What does the completions field control on a Kubernetes Job, and what is the default value?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__job.pdf
+  golden_answer_keywords:
+    - completions
+    - parallelism
+    - NonIndexed
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Job completion-mode fields grounded in the example manifest."
+
+- id: q-167
+  question: "Why is it recommended to give containers within a Pod named ports rather than relying only on numeric ports?"
+  intent: rag
+  golden_sources:
+    - concepts__services-networking__service.txt
+  golden_answer_keywords:
+    - Port definitions
+    - reference these names
+    - targetPort attribute
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Named-port rationale, a maintainability angle on the earlier named-port fact question."
+
+- id: q-168
+  question: "What is the relationship between a PersistentVolumeClaim's access mode and how it can be used by Pods?"
+  intent: rag
+  golden_sources:
+    - concepts__storage__persistent-volumes.pdf
+  golden_answer_keywords:
+    - access modes
+    - user specifies which mode
+    - claim as a volume
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Access-mode selection detail for PVCs."
+
+- id: q-169
+  question: "What kubectl command would you use to check whether a newly created Deployment has finished rolling out?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__deployment.txt
+  golden_answer_keywords:
+    - kubectl get deployments
+    - READY
+    - "UP-TO-DATE"
+    - AVAILABLE
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Deployment-status inspection command, grounded in the example kubectl output."
+
+- id: q-170
+  question: "What information does the AGE column show when you run kubectl get pods or kubectl get statefulset?"
+  intent: rag
+  golden_sources:
+    - tutorials__stateful-application__basic-stateful-set.html
+  golden_answer_keywords:
+    - AGE
+    - kubectl get statefulset
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Output-column semantics from the StatefulSet tutorial's example."
+
+- id: q-171
+  question: "What is the significance of labels like app.kubernetes.io/name on Pods in relation to Services?"
+  intent: rag
+  golden_sources:
+    - concepts__services-networking__service.txt
+  golden_answer_keywords:
+    - app.kubernetes.io/name
+    - selector
+    - scans for Pods that match
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Label-selector mechanism connecting Services to their backing Pods."
+
+- id: q-172
+  question: "What must you do before you can run the Kubernetes Basics scaling tutorial's kubectl scale command?"
+  intent: rag
+  golden_sources:
+    - tutorials__kubernetes-basics__scale__scale-intro.html
+  golden_answer_keywords:
+    - Deployment
+    - exposed it publicly via a Service
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Tutorial prerequisite chain (deploy, then expose, then scale)."
+
+- id: q-173
+  question: "Why does the kubectl cheat sheet recommend setting up a shorthand alias for kubectl?"
+  intent: rag
+  golden_sources:
+    - reference__kubectl__cheatsheet.txt
+  golden_answer_keywords:
+    - shorthand alias
+    - also works with completion
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Practical CLI ergonomics tip from the cheat sheet."
+
+- id: q-174
+  question: "What does the selector field on a Kubernetes Service do?"
+  intent: rag
+  golden_sources:
+    - concepts__services-networking__service.txt
+  golden_answer_keywords:
+    - selector
+    - determines which pods will answer requests
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Core selector-mechanism question, API-reference phrasing."
+
+- id: q-175
+  question: "What happens to the EndpointSlices for a Service when the set of matching Pods changes?"
+  intent: rag
+  golden_sources:
+    - concepts__services-networking__service.txt
+  golden_answer_keywords:
+    - EndpointSlices
+    - continuously scans
+    - makes any necessary updates
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "EndpointSlice reconciliation detail, a more advanced Service internals question."
+
+- id: q-176
+  question: "How does the kubelet write logs on a Windows node by default, and how does that differ from Linux?"
+  intent: rag
+  golden_sources:
+    - concepts__cluster-administration__logging.pdf
+  golden_answer_keywords:
+    - "C:\\\\var\\\\logs"
+    - "kube-log-runner"
+    - /var/log
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Windows-specific logging path detail, easy to get wrong from general knowledge."
+
+- id: q-177
+  question: "What tool can you use to read kubelet logs when systemd is present?"
+  intent: rag
+  golden_sources:
+    - concepts__cluster-administration__logging.pdf
+  golden_answer_keywords:
+    - journalctl
+    - systemd journal
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Specific CLI tool for systemd-based log reading."
+
+- id: q-178
+  question: "What are the kube_pod_resource_request and kube_pod_resource_limit metrics, and when does a pod stop being reported in them?"
+  intent: rag
+  golden_sources:
+    - concepts__cluster-administration__monitoring.docx
+  golden_answer_keywords:
+    - kube_pod_resource_request
+    - kube_pod_resource_limit
+    - Succeeded or Failed
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Specific metric names and their reporting lifecycle."
+
+- id: q-179
+  question: "What are kubelet Pressure Stall Information (PSI) metrics and what kernel version do they require?"
+  intent: rag
+  golden_sources:
+    - concepts__cluster-administration__monitoring.docx
+  golden_answer_keywords:
+    - Pressure Stall Information
+    - PSI
+    - kernel
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "PSI metrics feature, a specific stable-as-of-1.36 capability."
+
+- id: q-180
+  question: "What happens when you update a ConfigMap that is already mounted as a volume in a running Pod?"
+  intent: rag
+  golden_sources:
+    - concepts__configuration__configmap.html
+  golden_answer_keywords:
+    - projected keys are eventually updated
+    - kubelet checks
+    - periodic sync
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "ConfigMap live-update propagation mechanics."
+
+- id: q-181
+  question: "If multiple containers in a Pod need the same ConfigMap, does each container need its own volume entry?"
+  intent: rag
+  golden_sources:
+    - concepts__configuration__configmap.html
+  golden_answer_keywords:
+    - own volumeMounts block
+    - only one .spec.volumes
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Multi-container ConfigMap volume mounting detail."
+
+- id: q-182
+  question: "What is the difference between a memory request of 400M and 400Mi?"
+  intent: rag
+  golden_sources:
+    - concepts__configuration__manage-resources-containers.html
+  golden_answer_keywords:
+    - megabytes
+    - mebibytes
+    - suffixes
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Common unit-confusion pitfall explicitly called out in the source."
+
+- id: q-183
+  question: "Why is the TokenRequest API recommended over creating a long-lived ServiceAccount token Secret?"
+  intent: rag
+  golden_sources:
+    - concepts__configuration__secret.txt
+  golden_answer_keywords:
+    - "short-lived"
+    - automatically rotating
+    - TokenRequest API
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Modern vs legacy service account token issuance."
+
+- id: q-184
+  question: "What causes an ImagePullBackOff status, and how does Kubernetes handle repeated failed pull attempts?"
+  intent: rag
+  golden_sources:
+    - concepts__containers__images.html
+  golden_answer_keywords:
+    - ImagePullBackOff
+    - "increasing back-off delay"
+    - 300 seconds
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Specific backoff ceiling value (5 minutes) for image pull retries."
+
+- id: q-185
+  question: "What happens if you omit both the imagePullPolicy and the image tag on a container?"
+  intent: rag
+  golden_sources:
+    - concepts__containers__images.html
+  golden_answer_keywords:
+    - Always
+    - submit the Pod
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Default imagePullPolicy inference rule."
+
+- id: q-186
+  question: "How do you set a quota on the total number of a specific object kind, like Secrets, in a namespace?"
+  intent: rag
+  golden_sources:
+    - concepts__policy__resource-quotas.txt
+  golden_answer_keywords:
+    - count/
+    - quota for the total number
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Object-count quota syntax, distinct from resource-amount quotas."
+
+- id: q-187
+  question: "Why might an administrator want to limit the number of Jobs a CronJob can create in a namespace?"
+  intent: rag
+  golden_sources:
+    - concepts__policy__resource-quotas.txt
+  golden_answer_keywords:
+    - poorly configured CronJob
+    - denial of service
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "CronJob quota rationale, a specific operational risk."
+
+- id: q-188
+  question: "What are the --maximum-dead-containers and --minimum-container-ttl-duration kubelet flags, and are they still recommended?"
+  intent: rag
+  golden_sources:
+    - concepts__scheduling-eviction__node-pressure-eviction.docx
+  golden_answer_keywords:
+    - deprecated
+    - garbage collection
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Deprecated kubelet flags, a detail that would trip up an out-of-date answer."
+
+- id: q-189
+  question: "What is the structure of an eviction threshold specification for the kubelet?"
+  intent: rag
+  golden_sources:
+    - concepts__scheduling-eviction__node-pressure-eviction.docx
+  golden_answer_keywords:
+    - "eviction-signal"
+    - operator
+    - quantity
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Eviction threshold syntax structure."
+
+- id: q-190
+  question: "What happens to a preempted Pod's nominatedNodeName if an even higher priority Pod arrives before it is scheduled?"
+  intent: rag
+  golden_sources:
+    - concepts__scheduling-eviction__pod-priority-preemption.html
+  golden_answer_keywords:
+    - nominatedNodeName
+    - clears
+    - higher priority Pod
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Preemption edge case involving a second, higher-priority arrival."
+
+- id: q-191
+  question: "How can you minimize the scheduling gap caused by the graceful termination period of preempted Pods?"
+  intent: rag
+  golden_sources:
+    - concepts__scheduling-eviction__pod-priority-preemption.html
+  golden_answer_keywords:
+    - graceful termination period
+    - zero
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Mitigation for the preemption-to-scheduling time gap."
+
+- id: q-192
+  question: "How could a user with rights to create TokenRequests escalate privileges in a Kubernetes cluster?"
+  intent: rag
+  golden_sources:
+    - concepts__security__rbac-good-practices.pdf
+  golden_answer_keywords:
+    - TokenRequest
+    - issue tokens for existing service accounts
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Specific RBAC privilege-escalation vector."
+
+- id: q-193
+  question: "Why can control over ValidatingWebhookConfigurations be a security risk?"
+  intent: rag
+  golden_sources:
+    - concepts__security__rbac-good-practices.pdf
+  golden_answer_keywords:
+    - validatingwebhookconfigurations
+    - read any object admitted
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Admission webhook control as an RBAC risk vector."
+
+- id: q-194
+  question: "In Ingress path matching, does a Prefix path of /foo match a request path of /foo/barbaz?"
+  intent: rag
+  golden_sources:
+    - concepts__services-networking__ingress.docx
+  golden_answer_keywords:
+    - does not match
+    - element in request path
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Specific Ingress path-matching edge case from the examples table."
+
+- id: q-195
+  question: "When two Ingress paths equally match a request, which one takes precedence?"
+  intent: rag
+  golden_sources:
+    - concepts__services-networking__ingress.docx
+  golden_answer_keywords:
+    - longest matching path
+    - Exact path type over prefix
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Ingress path precedence rules."
+
+- id: q-196
+  question: "Can a single NetworkPolicy rule combine both a namespaceSelector and a podSelector in one from entry?"
+  intent: rag
+  golden_sources:
+    - concepts__services-networking__network-policies.html
+  golden_answer_keywords:
+    - namespaceSelector and podSelector
+    - particular Pods within particular namespaces
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Combined-selector NetworkPolicy behavior, a common source of YAML mistakes."
+
+- id: q-197
+  question: "What restrictions apply to the IP addresses used in a custom EndpointSlice?"
+  intent: rag
+  golden_sources:
+    - concepts__services-networking__service.txt
+  golden_answer_keywords:
+    - loopback
+    - "link-local"
+    - cluster IPs of other
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "EndpointSlice IP validity constraints."
+
+- id: q-198
+  question: "What happens to a PersistentVolume's associated storage asset when the Delete reclaim policy is used?"
+  intent: rag
+  golden_sources:
+    - concepts__storage__persistent-volumes.pdf
+  golden_answer_keywords:
+    - Delete reclaim policy
+    - removes both the PersistentVolume
+    - external infrastructure
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Delete reclaim policy semantics, distinct from Retain."
+
+- id: q-199
+  question: "What manual steps does an administrator take to reclaim a PersistentVolume under the Retain policy?"
+  intent: rag
+  golden_sources:
+    - concepts__storage__persistent-volumes.pdf
+  golden_answer_keywords:
+    - Delete the PersistentVolume
+    - Manually clean up the data
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Retain reclaim policy's manual cleanup steps."
+
+- id: q-200
+  question: "What does the WaitForFirstConsumer volume binding mode change about topology restriction in a StorageClass?"
+  intent: rag
+  golden_sources:
+    - concepts__storage__storage-classes.docx
+  golden_answer_keywords:
+    - WaitForFirstConsumer
+    - no longer necessary to restrict
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Volume binding mode's effect on topology constraints."
+
+- id: q-201
+  question: "Why does a DaemonSet need a special toleration to avoid a deadlock with an unready node's network plugin?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__daemonset.html
+  golden_answer_keywords:
+    - node.kubernetes.io/unschedulable
+    - deadlock
+    - network plugin is not running
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Chicken-and-egg networking bootstrap problem DaemonSets solve."
+
+- id: q-202
+  question: "Why should you never manually change the pod-template-hash label on a Deployment's ReplicaSet?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__deployment.txt
+  golden_answer_keywords:
+    - "pod-template-hash"
+    - Do not change this label
+    - hashing the PodTemplate
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Explicit caution against modifying a Deployment-managed label."
+
+- id: q-203
+  question: "Does scaling a Deployment trigger a new rollout?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__deployment.txt
+  golden_answer_keywords:
+    - "Other updates, such as scaling"
+    - do not trigger a rollout
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Distinguishes rollout-triggering changes from non-triggering ones."
+
+- id: q-204
+  question: "What determines the DNS hostname pattern for a StatefulSet's Pods?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__statefulset.docx
+  golden_answer_keywords:
+    - StatefulSet Domain
+    - Pod DNS
+    - cluster.local
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "StatefulSet DNS naming convention grounded in the source's example table."
+
+- id: q-205
+  question: "What happens to a StatefulSet Pod's PersistentVolumeClaim when the Pod is rescheduled to a different node?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__statefulset.docx
+  golden_answer_keywords:
+    - volumeMounts mount the PersistentVolumes
+    - rescheduled
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "PVC-to-Pod binding persistence across rescheduling."
+
+- id: q-206
+  question: "Can you update some fields of a running Pod in place, or does Kubernetes always replace it?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__pods.html
+  golden_answer_keywords:
+    - "update some fields of a running Pod, in place"
+    - limitations
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Pod in-place update capability and its limitations."
+
+- id: q-207
+  question: "What Pod metadata fields are immutable and cannot be changed via patch or replace?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__pods.html
+  golden_answer_keywords:
+    - namespace
+    - name
+    - uid
+    - creationTimestamp
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Specific immutable Pod metadata fields."
+
+- id: q-208
+  question: "What is the CrashLoopBackOff state, and what causes Kubernetes to reset the backoff delay?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__pods__pod-lifecycle.html
+  golden_answer_keywords:
+    - CrashLoopBackOff
+    - exponential backoff
+    - Backoff reset
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "CrashLoopBackOff mechanics and its reset condition."
+
+- id: q-209
+  question: "What happens if a container has a preStop hook configured when it is terminated?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__pods__pod-lifecycle.html
+  golden_answer_keywords:
+    - preStop hook
+    - runs before the container enters the Terminated state
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "preStop hook timing relative to container termination."
+
+- id: q-210
+  question: "How do you set the kubectl context to a specific namespace by default?"
+  intent: rag
+  golden_sources:
+    - reference__kubectl__cheatsheet.txt
+  golden_answer_keywords:
+    - "kubectl config set-context --current --namespace"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Default-namespace configuration command."
+
+- id: q-211
+  question: "What is the recommended way to manage Kubernetes applications in production according to the kubectl cheat sheet?"
+  intent: rag
+  golden_sources:
+    - reference__kubectl__cheatsheet.txt
+  golden_answer_keywords:
+    - kubectl apply
+    - recommended way
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Apply-based management recommendation."
+
+- id: q-212
+  question: "What does the kubectl cordon command do to a node?"
+  intent: rag
+  golden_sources:
+    - reference__kubectl__overview.pdf
+  golden_answer_keywords:
+    - cordon
+    - Mark node as unschedulable
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Node cordoning command purpose."
+
+- id: q-213
+  question: "What is the difference between kubectl drain and kubectl cordon?"
+  intent: rag
+  golden_sources:
+    - reference__kubectl__overview.pdf
+  golden_answer_keywords:
+    - Drain node in preparation for maintenance
+    - unschedulable
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Drain-vs-cordon distinction from the command reference."
+
+- id: q-214
+  question: "What HTTP method and endpoint does the Kubernetes API use to delete a ServiceAccount?"
+  intent: rag
+  golden_sources:
+    - reference__kubernetes-api__authentication-resources__service-account-v1.docx
+  golden_answer_keywords:
+    - DELETE
+    - "/api/v1/namespaces/{namespace}/serviceaccounts/{name}"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Specific REST API operation for ServiceAccount deletion."
+
+- id: q-215
+  question: "What does the gracePeriodSeconds query parameter control when deleting a Kubernetes object via the API?"
+  intent: rag
+  golden_sources:
+    - reference__kubernetes-api__authentication-resources__service-account-v1.docx
+  golden_answer_keywords:
+    - gracePeriodSeconds
+    - DeleteOptions
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Delete-time grace period API parameter."
+
+- id: q-216
+  question: "What are the possible Service type enum values in the Kubernetes API, and what does ExternalName do?"
+  intent: rag
+  golden_sources:
+    - reference__kubernetes-api__service-resources__service-v1.txt
+  golden_answer_keywords:
+    - ClusterIP
+    - ExternalName
+    - LoadBalancer
+    - NodePort
+    - CNAME record
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Full Service type enumeration including the less common ExternalName."
+
+- id: q-217
+  question: "What does the observedGeneration field on a Deployment's status represent?"
+  intent: rag
+  golden_sources:
+    - reference__kubernetes-api__workload-resources__deployment-v1.pdf
+  golden_answer_keywords:
+    - observedGeneration
+    - generation observed by the deployment controller
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Deployment status reconciliation-tracking field."
+
+- id: q-218
+  question: "What does the nodeName field on a Pod spec do, and should you use it to request scheduling on a specific node?"
+  intent: rag
+  golden_sources:
+    - reference__kubernetes-api__workload-resources__pod-v1.docx
+  golden_answer_keywords:
+    - NodeName
+    - should not be used to express a desire
+    - candidate for scheduling
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "nodeName field's actual purpose versus its common misuse, from deep in the large Pod reference doc."
+
+- id: q-219
+  question: "What is the difference between podAffinity and podAntiAffinity on a Pod spec?"
+  intent: rag
+  golden_sources:
+    - reference__kubernetes-api__workload-resources__pod-v1.docx
+  golden_answer_keywords:
+    - "co-locate this pod"
+    - avoid putting this pod
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Affinity vs anti-affinity distinction, another deep Pod-reference field."
+
+- id: q-220
+  question: "Can you upload a Kubernetes manifest file directly through the Dashboard UI instead of using the deploy wizard?"
+  intent: rag
+  golden_sources:
+    - tasks__access-application-cluster__web-ui-dashboard.html
+  golden_answer_keywords:
+    - upload the files using Dashboard
+    - one or more manifests
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Dashboard manifest-upload capability."
+
+- id: q-221
+  question: "What information does the Dashboard's admin overview show for cluster and namespace administrators?"
+  intent: rag
+  golden_sources:
+    - tasks__access-application-cluster__web-ui-dashboard.html
+  golden_answer_keywords:
+    - "Nodes, Namespaces and PersistentVolumes"
+    - CPU and memory usage metrics
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Dashboard admin-view feature set."
+
+- id: q-222
+  question: "In the namespaces walkthrough, how do you switch your kubectl context to operate in a specific namespace?"
+  intent: rag
+  golden_sources:
+    - tasks__administer-cluster__namespaces-walkthrough.pdf
+  golden_answer_keywords:
+    - "kubectl config use-context"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Context-switching in the namespaces walkthrough's worked example."
+
+- id: q-223
+  question: "How do you define a TCP liveness probe, and how does the kubelet determine if the container is healthy?"
+  intent: rag
+  golden_sources:
+    - tasks__configure-pod-container__configure-liveness-readiness-startup-probes.docx
+  golden_answer_keywords:
+    - TCP socket
+    - attempt to open a socket
+    - establish a connection
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "TCP-based liveness probe mechanics."
+
+- id: q-224
+  question: "Do local HTTP proxy environment variable settings affect HTTP liveness probes in recent Kubernetes releases?"
+  intent: rag
+  golden_sources:
+    - tasks__configure-pod-container__configure-liveness-readiness-startup-probes.docx
+  golden_answer_keywords:
+    - do not affect
+    - releases after v1.13
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Version-specific behavior change for HTTP probes and proxy settings."
+
+- id: q-225
+  question: "Can you create a ConfigMap from multiple files in one kubectl command?"
+  intent: rag
+  golden_sources:
+    - tasks__configure-pod-container__configure-pod-configmap.html
+  golden_answer_keywords:
+    - "--from-file argument multiple times"
+    - multiple data sources
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Multi-file ConfigMap creation via repeated --from-file."
+
+- id: q-226
+  question: "Why can't you see a ServiceAccount's auto-generated token Secret in its .secrets field via kubectl get?"
+  intent: rag
+  golden_sources:
+    - tasks__configure-pod-container__configure-service-account.txt
+  golden_answer_keywords:
+    - "only populated with auto-generated Secrets"
+    - "can't see"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "ServiceAccount .secrets field population behavior."
+
+- id: q-227
+  question: "What is the --horizontal-pod-autoscaler-initial-readiness-delay flag, and what is its default value?"
+  intent: rag
+  golden_sources:
+    - tasks__run-application__horizontal-pod-autoscale.html
+  golden_answer_keywords:
+    - "initial-readiness-delay"
+    - 30 seconds
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Specific HPA controller timing flag and default."
+
+- id: q-228
+  question: "What does the Service option clusterIP: None do for a single-Pod MySQL deployment?"
+  intent: rag
+  golden_sources:
+    - tasks__run-application__run-single-instance-stateful-application.pdf
+  golden_answer_keywords:
+    - "clusterIP: None"
+    - "DNS name resolve directly to the Pod's IP"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Headless-Service-style clusterIP:None usage for single-Pod access."
+
+- id: q-229
+  question: "How do you run a temporary MySQL client Pod to test connectivity to a database Service?"
+  intent: rag
+  golden_sources:
+    - tasks__run-application__run-single-instance-stateful-application.pdf
+  golden_answer_keywords:
+    - kubectl run
+    - "--rm"
+    - "mysql-client"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Ad-hoc debug Pod pattern for testing a Service."
+
+- id: q-230
+  question: "How do you close a shell connection you opened inside a container with kubectl exec?"
+  intent: rag
+  golden_sources:
+    - tutorials__kubernetes-basics__explore__explore-intro.pdf
+  golden_answer_keywords:
+    - type exit
+    - close your container connection
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Basic interactive-session cleanup step."
+
+- id: q-231
+  question: "After deleting a Service, can you still reach the application from inside the cluster?"
+  intent: rag
+  golden_sources:
+    - tutorials__kubernetes-basics__expose__expose-intro.docx
+  golden_answer_keywords:
+    - still running
+    - Deployment is managing the application
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Distinguishes Service deletion from Deployment deletion."
+
+- id: q-232
+  question: "What kubectl subcommand would you use to reduce a Deployment's replica count back down?"
+  intent: rag
+  golden_sources:
+    - tutorials__kubernetes-basics__scale__scale-intro.html
+  golden_answer_keywords:
+    - kubectl scale
+    - "--replicas=2"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Scale-down command from the tutorial."
+
+- id: q-233
+  question: "Which Pod Security Standard levels can be configured for enforce, audit, and warn independently in a PodSecurityConfiguration?"
+  intent: rag
+  golden_sources:
+    - tutorials__security__cluster-level-pss.pdf
+  golden_answer_keywords:
+    - enforce
+    - audit
+    - warn
+    - baseline
+    - restricted
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Independent PSS mode configuration, deep in the cluster-level PSS tutorial."
+
+- id: q-234
+  question: "Why would you delete and recreate a Service before its backing Pods to get better Pod spreading?"
+  intent: rag
+  golden_sources:
+    - tutorials__services__connect-applications-service.docx
+  golden_answer_keywords:
+    - Service exists before the replicas
+    - "scheduler-level Service spreading"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Service-before-Pods ordering trick for scheduler spreading."
+
+- id: q-235
+  question: "How can you look up the in-cluster DNS address of an individual StatefulSet Pod?"
+  intent: rag
+  golden_sources:
+    - tutorials__stateful-application__basic-stateful-set.html
+  golden_answer_keywords:
+    - nslookup
+    - "web-0.nginx"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Per-Pod DNS lookup for a StatefulSet, using the tutorial's own nslookup example."
+
+- id: q-236
+  question: "In a Pod's topology spread constraints, what is the difference between DoNotSchedule and ScheduleAnyway for whenUnsatisfiable?"
+  intent: rag
+  golden_sources:
+    - reference__kubernetes-api__workload-resources__pod-v1.docx
+  golden_answer_keywords:
+    - DoNotSchedule
+    - ScheduleAnyway
+    - MaxSkew
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Topology spread constraint enum values, deep Pod-spec field."
+
+- id: q-237
+  question: "In a 3-zone cluster with MaxSkew set to 1 and pods spread 3/1/1, which zones can an incoming pod be scheduled to under DoNotSchedule?"
+  intent: rag
+  golden_sources:
+    - reference__kubernetes-api__workload-resources__pod-v1.docx
+  golden_answer_keywords:
+    - zone2
+    - zone3
+    - ActualSkew
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Worked numeric example of topology spread skew calculation."
+
+- id: q-238
+  question: "What happens in a Kubernetes Job when both .spec.completions and .spec.parallelism are left unset?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__job.pdf
+  golden_answer_keywords:
+    - both are defaulted to 1
+    - "non-parallel Job"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Job default values when completions/parallelism are unset."
+
+- id: q-239
+  question: "For a Kubernetes work queue Job, what must be true of .spec.completions and .spec.parallelism?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__job.pdf
+  golden_answer_keywords:
+    - must leave .spec.completions unset
+    - "non-negative integer"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Work-queue Job's specific completions/parallelism configuration requirement."
+
+- id: q-240
+  question: "What happens to a Job if .spec.parallelism is explicitly set to 0?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__job.pdf
+  golden_answer_keywords:
+    - effectively paused
+    - increased
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Zero-parallelism Job pause behavior."
+
+- id: q-241
+  question: "How do you create a Kubernetes Secret directly from the command line with base64-encoded values using kubectl apply?"
+  intent: rag
+  golden_sources:
+    - reference__kubectl__cheatsheet.txt
+  golden_answer_keywords:
+    - "kubectl apply -f -"
+    - base64
+    - "type: Opaque"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Inline heredoc Secret creation pattern from the cheat sheet."
+
+- id: q-242
+  question: "How do you sort a list of Kubernetes pods by their restart count using kubectl?"
+  intent: rag
+  golden_sources:
+    - reference__kubectl__cheatsheet.txt
+  golden_answer_keywords:
+    - "--sort-by"
+    - restartCount
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "kubectl get --sort-by usage for a specific nested field."
+
+- id: q-243
+  question: "How do you filter kubectl get pods to show only pods in the Running phase?"
+  intent: rag
+  golden_sources:
+    - reference__kubectl__cheatsheet.txt
+  golden_answer_keywords:
+    - "--field-selector"
+    - status.phase=Running
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Field-selector filtering syntax."
+
+- id: q-244
+  question: "After deleting all Pods in a StatefulSet, do they come back with the same hostnames when rescheduled?"
+  intent: rag
+  golden_sources:
+    - tutorials__stateful-application__basic-stateful-set.html
+  golden_answer_keywords:
+    - continue to serve their hostnames
+    - PersistentVolumes
+    - remounted
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "StatefulSet identity persistence across Pod deletion and recreation."
+
+- id: q-245
+  question: "What causes a 403 Forbidden error when curling a StatefulSet's nginx Pods in the basic tutorial, and how do you fix it?"
+  intent: rag
+  golden_sources:
+    - tutorials__stateful-application__basic-stateful-set.html
+  golden_answer_keywords:
+    - 403 Forbidden
+    - chmod 755
+    - hostPath volumes
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Specific troubleshooting step tied to a hostPath permissions bug."
+
+- id: q-246
+  question: "How do you reserve a PersistentVolume so that only a specific PersistentVolumeClaim can bind to it?"
+  intent: rag
+  golden_sources:
+    - concepts__storage__persistent-volumes.pdf
+  golden_answer_keywords:
+    - claimRef field
+    - reserve that storage volume
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "PV reservation via claimRef, prevents other PVCs from binding."
+
+- id: q-247
+  question: "Which volume types support expanding a PersistentVolumeClaim, and what StorageClass field must be enabled?"
+  intent: rag
+  golden_sources:
+    - concepts__storage__persistent-volumes.pdf
+  golden_answer_keywords:
+    - allowVolumeExpansion
+    - csi
+    - flexVolume
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "PVC expansion prerequisites and supported volume types."
+
+- id: q-248
+  question: "When you expand a PersistentVolumeClaim, does Kubernetes create a new PersistentVolume or resize the existing one?"
+  intent: rag
+  golden_sources:
+    - concepts__storage__persistent-volumes.pdf
+  golden_answer_keywords:
+    - never created
+    - existing volume is resized
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "PVC expansion mechanics -- resize, not replace."
+
+- id: q-249
+  question: "Is a Deployment's label selector mutable after creation?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__deployment.txt
+  golden_answer_keywords:
+    - immutable after creation
+    - cannot be updated
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Deployment selector immutability, a frequently-misunderstood constraint."
+
+- id: q-250
+  question: "What happens to existing Pods and ReplicaSets when you remove a key from a Deployment's selector?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__deployment.txt
+  golden_answer_keywords:
+    - Removals
+    - not orphaned
+    - overlapping change
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Selector-removal case, contrasted with selector-addition's orphaning behavior."
+
+- id: q-251
+  question: "If you change a Deployment's image mid-rollout while replicas are still being created, what does the Deployment do?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__deployment.txt
+  golden_answer_keywords:
+    - immediately starts killing
+    - does not wait
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Mid-rollout update interruption behavior."
+
+- id: q-252
+  question: "Do sidecar containers in a Pod restart according to the Pod's restartPolicy or their own?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__pods__pod-lifecycle.html
+  golden_answer_keywords:
+    - "restartPolicy: Always at the container level"
+    - regardless of its exit code
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Sidecar containers always restart, independent of the Pod-level restartPolicy."
+
+- id: q-253
+  question: "What is the maximum exponential backoff delay for container restarts, and when does the kubelet reset that timer?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__pods__pod-lifecycle.html
+  golden_answer_keywords:
+    - capped at 300 seconds
+    - 10 minutes
+    - resets the restart backoff timer
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Container restart backoff ceiling and reset condition."
+
+- id: q-254
+  question: "How do you use a different key name than the source filename when creating a ConfigMap from a file?"
+  intent: rag
+  golden_sources:
+    - tasks__configure-pod-container__configure-pod-configmap.html
+  golden_answer_keywords:
+    - "--from-file=<my-key-name>=<path-to-file>"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Custom-key ConfigMap creation syntax."
+
+- id: q-255
+  question: "How do you create a ConfigMap directly from literal key-value pairs on the command line?"
+  intent: rag
+  golden_sources:
+    - tasks__configure-pod-container__configure-pod-configmap.html
+  golden_answer_keywords:
+    - "--from-literal"
+    - special.how=very
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Literal-value ConfigMap creation, distinct from file-based creation."
+
+- id: q-256
+  question: "What happens when you set a Service's .spec.clusterIP field to 'None'?"
+  intent: rag
+  golden_sources:
+    - concepts__services-networking__service.txt
+  golden_answer_keywords:
+    - does not assign an IP address
+    - headless Services
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Headless Service creation via clusterIP: None."
+
+- id: q-257
+  question: "Can you request a specific cluster IP address when creating a Kubernetes Service?"
+  intent: rag
+  golden_sources:
+    - concepts__services-networking__service.txt
+  golden_answer_keywords:
+    - specify your own cluster IP address
+    - .spec.clusterIP field
+    - "service-cluster-ip-range"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Manual clusterIP assignment and its CIDR constraint."
+
+- id: q-258
+  question: "What HTTP status code does the Kubernetes API server return if you request an invalid clusterIP value for a Service?"
+  intent: rag
+  golden_sources:
+    - concepts__services-networking__service.txt
+  golden_answer_keywords:
+    - 422 HTTP status code
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Specific error code for an invalid clusterIP request."
+
+- id: q-259
+  question: "What port range does Kubernetes allocate NodePort values from by default, and which flag controls it?"
+  intent: rag
+  golden_sources:
+    - concepts__services-networking__service.txt
+  golden_answer_keywords:
+    - "--service-node-port-range"
+    - "30000-32767"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Default NodePort range and its configuration flag."
+
+- id: q-260
+  question: "What are the three valid AppArmor profile types for a Pod's securityContext, and what does 'Unconfined' mean?"
+  intent: rag
+  golden_sources:
+    - reference__kubernetes-api__workload-resources__pod-v1.docx
+  golden_answer_keywords:
+    - Localhost
+    - RuntimeDefault
+    - Unconfined
+    - no AppArmor enforcement
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "AppArmor profile type enum, another deep Pod-spec field."
+
+- id: q-261
+  question: "Can you set an AppArmor profile on a Pod running on a Windows node?"
+  intent: rag
+  golden_sources:
+    - reference__kubernetes-api__workload-resources__pod-v1.docx
+  golden_answer_keywords:
+    - cannot be set when spec.os.name is windows
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Windows/AppArmor mutual exclusivity constraint."
+
+- id: q-262
+  question: "What happens to a Job using per-index backoff once the total number of failed indexes exceeds the configured limit?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__job.pdf
+  golden_answer_keywords:
+    - exceeds 5
+    - entire Job is terminated
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Per-index backoff limit and Job-wide termination trigger."
+
+- id: q-263
+  question: "What Job conditions does the Job controller add when Pods have failed indexes, in what order?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__job.pdf
+  golden_answer_keywords:
+    - FailureTarget
+    - Failed
+    - trigger Job termination
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Job condition sequencing for failed-index termination."
+
+- id: q-264
+  question: "What is a Pod failure policy in a Kubernetes Job, and what does it let you control?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__job.pdf
+  golden_answer_keywords:
+    - podFailurePolicy
+    - container exit codes
+    - Pod conditions
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Pod failure policy feature, more granular than backoffLimit alone."
+
+- id: q-265
+  question: "How do you decode and print all key-value pairs from a Kubernetes Secret in one kubectl command?"
+  intent: rag
+  golden_sources:
+    - reference__kubectl__cheatsheet.txt
+  golden_answer_keywords:
+    - "go-template"
+    - base64decode
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Go-template based Secret decoding one-liner."
+
+- id: q-266
+  question: "How do you roll back a Deployment to a specific prior revision using kubectl?"
+  intent: rag
+  golden_sources:
+    - reference__kubectl__cheatsheet.txt
+  golden_answer_keywords:
+    - kubectl rollout undo
+    - "--to-revision"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Targeted rollback to a specific revision number."
+
+- id: q-267
+  question: "How do you trigger a rolling restart of a Deployment without changing its image or config?"
+  intent: rag
+  golden_sources:
+    - reference__kubectl__cheatsheet.txt
+  golden_answer_keywords:
+    - kubectl rollout restart
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Rolling restart command, distinct from an image update."
+
+- id: q-268
+  question: "In a StatefulSet's partitioned RollingUpdate, why might a Pod keep its original container image after an update is applied?"
+  intent: rag
+  golden_sources:
+    - tutorials__stateful-application__basic-stateful-set.html
+  golden_answer_keywords:
+    - ordinal of the Pod is less than the partition
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Partitioned rolling update's ordinal-vs-partition comparison."
+
+- id: q-269
+  question: "How do you roll out a canary update to a single StatefulSet Pod using the partition field?"
+  intent: rag
+  golden_sources:
+    - tutorials__stateful-application__basic-stateful-set.html
+  golden_answer_keywords:
+    - decrementing the partition
+    - kubectl patch statefulset
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Canary rollout technique via partition decrementing."
+
+- id: q-270
+  question: "When does the MutablePVNodeAffinity feature let you change a PersistentVolume's node affinity, and what must you do for already-running Pods?"
+  intent: rag
+  golden_sources:
+    - concepts__storage__persistent-volumes.pdf
+  golden_answer_keywords:
+    - MutablePVNodeAffinity
+    - terminate the violating pods
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Mutable PV node affinity feature and its manual-termination caveat."
+
+- id: q-271
+  question: "What are the four possible phases of a PersistentVolume?"
+  intent: rag
+  golden_sources:
+    - concepts__storage__persistent-volumes.pdf
+  golden_answer_keywords:
+    - Available
+    - Bound
+    - Released
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "PersistentVolume lifecycle phase enumeration."
+
+- id: q-272
+  question: "How do you inject a specific key from a ConfigMap as an individual environment variable in a Pod?"
+  intent: rag
+  golden_sources:
+    - tasks__configure-pod-container__configure-pod-configmap.html
+  golden_answer_keywords:
+    - configMapKeyRef
+    - valueFrom
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Single-key ConfigMap-to-env-var injection via configMapKeyRef."
+
+- id: q-273
+  question: "When a ConfigMap is mounted as a volume, what determines the filenames that appear in the mount directory?"
+  intent: rag
+  golden_sources:
+    - tasks__configure-pod-container__configure-pod-configmap.html
+  golden_answer_keywords:
+    - names that match the keys in ConfigMap
+    - mountPath
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "ConfigMap volume mount filename-to-key mapping."
+
+- id: q-274
+  question: "What does kubectl plugin list warn you about regarding non-executable or shadowed plugins?"
+  intent: rag
+  golden_sources:
+    - reference__kubectl__overview.pdf
+  golden_answer_keywords:
+    - not executable
+    - shadowed by other plugins
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "kubectl plugin discovery warnings."
+
+- id: q-275
+  question: "What naming convention must a file follow to be recognized as a kubectl plugin?"
+  intent: rag
+  golden_sources:
+    - reference__kubectl__overview.pdf
+  golden_answer_keywords:
+    - "kubectl-"
+    - executable
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "kubectl plugin naming/executability requirement, grounded in the kubectl-whoami example."
+
+- id: q-276
+  question: "What Kubernetes feature gate must be enabled to use ResourceClaims on a Pod, and can that field be changed after creation?"
+  intent: rag
+  golden_sources:
+    - reference__kubernetes-api__workload-resources__pod-v1.docx
+  golden_answer_keywords:
+    - DynamicResourceAllocation
+    - This field is immutable
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "ResourceClaims feature gate requirement and immutability, deep DRA-related Pod field."
+
+- id: q-277
+  question: "If a container's resource Requests are omitted but Limits are specified, what value does Requests default to?"
+  intent: rag
+  golden_sources:
+    - reference__kubernetes-api__workload-resources__pod-v1.docx
+  golden_answer_keywords:
+    - defaults to Limits
+    - Requests cannot exceed Limits
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Requests/Limits default-value relationship."
+
+- id: q-278
+  question: "What are the two terminal Job conditions in Kubernetes, and which corresponds to success versus failure?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__job.pdf
+  golden_answer_keywords:
+    - Succeeded
+    - Complete
+    - Failed
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Job terminal condition pairing."
+
+- id: q-279
+  question: "Besides reaching .spec.completions, what other condition can cause a Job to succeed?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__job.pdf
+  golden_answer_keywords:
+    - successPolicy
+    - criteria
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Success policy as an alternative Job-success condition."
+
+- id: q-280
+  question: "In Kubernetes v1.31 and later, when does the Job controller add the terminal Failed or Complete condition, compared to v1.30 and earlier?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__job.pdf
+  golden_answer_keywords:
+    - until all of the Job Pods are terminated
+    - v1.30 and earlier
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Version-specific change in terminal-condition timing, a detail a stale answer would miss."
+
+- id: q-281
+  question: "Does exceeding a Job's .spec.activeDeadlineSeconds result in a failure that Kubernetes automatically retries?"
+  intent: rag
+  golden_sources:
+    - concepts__workloads__controllers__job.pdf
+  golden_answer_keywords:
+    - permanent Job failure
+    - requires manual intervention
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "activeDeadlineSeconds failures are permanent, not auto-retried."
+
+- id: q-282
+  question: "How do you scale a Deployment only if its current replica count matches a specific expected value?"
+  intent: rag
+  golden_sources:
+    - reference__kubectl__cheatsheet.txt
+  golden_answer_keywords:
+    - "--current-replicas"
+    - "--replicas"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Conditional scale command using --current-replicas as a safety check."
+
+- id: q-283
+  question: "How do you delete all pods and services with a specific label across a whole namespace using kubectl?"
+  intent: rag
+  golden_sources:
+    - reference__kubectl__cheatsheet.txt
+  golden_answer_keywords:
+    - "delete pods,services -l"
+    - "--all"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Label-based bulk deletion across resource types."
+
+- id: q-284
+  question: "How do you view the logs of a previous, already-terminated instantiation of a container?"
+  intent: rag
+  golden_sources:
+    - reference__kubectl__cheatsheet.txt
+  golden_answer_keywords:
+    - kubectl logs
+    - "--previous"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Previous-instance log retrieval, useful for debugging a crashed container."
+
+- id: q-285
+  question: "After completely deleting a StatefulSet and its headless Service, do the recreated Pods keep serving the same identity?"
+  intent: rag
+  golden_sources:
+    - tutorials__stateful-application__basic-stateful-set.html
+  golden_answer_keywords:
+    - completely deleted the StatefulSet
+    - continue to serve their hostnames
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Full StatefulSet + Service deletion and recreation still preserves Pod identity via PVs."
+
+- id: q-286
+  question: "What is the difference between OrderedReady and Parallel Pod management policies in a StatefulSet?"
+  intent: rag
+  golden_sources:
+    - tutorials__stateful-application__basic-stateful-set.html
+  golden_answer_keywords:
+    - OrderedReady
+    - Parallel
+    - strict order
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "StatefulSet Pod management policy comparison."
+
+- id: q-287
+  question: "Under OrderedReady Pod management, what happens if you add two more Pods to a 3-Pod StatefulSet?"
+  intent: rag
+  golden_sources:
+    - tutorials__stateful-application__basic-stateful-set.html
+  golden_answer_keywords:
+    - "app-3"
+    - wait for that to become healthy
+    - "app-4"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Sequential Pod bring-up example under the default management policy."
+
+- id: q-288
+  question: "What kubectl output format would you use to get only the resource name with no other fields?"
+  intent: rag
+  golden_sources:
+    - reference__kubectl__overview.pdf
+  golden_answer_keywords:
+    - "-o name"
+    - Print only the resource name
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "The -o name output format."
+
+- id: q-289
+  question: "How do you define custom columns for kubectl get output using an inline specification?"
+  intent: rag
+  golden_sources:
+    - reference__kubectl__overview.pdf
+  golden_answer_keywords:
+    - "custom-columns="
+    - "NAME:.metadata.name"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Inline custom-columns syntax for kubectl get."
+
+- id: q-290
+  question: "What is KYAML in the context of kubectl output formats?"
+  intent: rag
+  golden_sources:
+    - reference__kubectl__overview.pdf
+  golden_answer_keywords:
+    - KYAML
+    - experimental
+    - can be parsed as YAML
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "KYAML output format, a beta/experimental kubectl feature."
+
+- id: q-291
+  question: "What are the three valid seccomp profile types on a container's securityContext?"
+  intent: rag
+  golden_sources:
+    - reference__kubernetes-api__workload-resources__pod-v1.docx
+  golden_answer_keywords:
+    - Localhost
+    - RuntimeDefault
+    - Unconfined
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Seccomp profile type enum, parallel structure to the AppArmor question but a distinct field."
+
+- id: q-292
+  question: "Where must a Localhost seccomp profile file be located relative to the kubelet?"
+  intent: rag
+  golden_sources:
+    - reference__kubernetes-api__workload-resources__pod-v1.docx
+  golden_answer_keywords:
+    - "kubelet-root-dir"
+    - descending path
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Seccomp localhostProfile file location constraint."
+
+- id: q-293
+  question: "If windowsOptions is set in both SecurityContext and PodSecurityContext, which one takes precedence?"
+  intent: rag
+  golden_sources:
+    - reference__kubernetes-api__workload-resources__pod-v1.docx
+  golden_answer_keywords:
+    - SecurityContext takes precedence
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Container-level vs Pod-level security context precedence for Windows options."
+
+- id: q-294
+  question: "Can a Pod mix HostProcess and non-HostProcess containers, and what other setting is required if HostProcess is true?"
+  intent: rag
+  golden_sources:
+    - reference__kubernetes-api__workload-resources__pod-v1.docx
+  golden_answer_keywords:
+    - not allowed to have a mix
+    - HostNetwork must also be set to true
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "HostProcess container constraints on Windows."
+
+- id: q-295
+  question: "What happens when you read from stdin in a container if stdin is not explicitly enabled?"
+  intent: rag
+  golden_sources:
+    - reference__kubernetes-api__workload-resources__pod-v1.docx
+  golden_answer_keywords:
+    - always result in EOF
+    - Default is false
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "Default stdin behavior when unset."
+
+- id: q-296
+  question: "What does the stdinOnce field control, and what happens to stdin after the attached client disconnects?"
+  intent: rag
+  golden_sources:
+    - reference__kubernetes-api__workload-resources__pod-v1.docx
+  golden_answer_keywords:
+    - stdinOnce
+    - remains closed until the container is restarted
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "stdinOnce lifecycle behavior across attach/disconnect."
+
+- id: q-297
+  question: "What must also be true for a container to allocate a TTY?"
+  intent: rag
+  golden_sources:
+    - reference__kubernetes-api__workload-resources__pod-v1.docx
+  golden_answer_keywords:
+    - "also requires 'stdin' to be true"
+  demonstrates_feature: baseline
+  expected_baseline: pass
+  expected_with_feature: pass
+  notes: "TTY allocation's dependency on stdin being enabled."

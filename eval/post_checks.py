@@ -1,6 +1,7 @@
 
 from __future__ import annotations
 
+
 def forbidden_keywords_check(answer: str, forbidden: list[str]) -> dict:
     answer_lower = answer.lower()
     hits = [kw for kw in forbidden if kw.lower() in answer_lower]

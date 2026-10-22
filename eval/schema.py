@@ -1,11 +1,11 @@
 from __future__ import annotations
 
+import warnings
 from pathlib import Path
 from typing import Literal
 
 import yaml
 from pydantic import BaseModel, Field, model_validator
-
 
 INTENT = Literal["rag", "sql", "hybrid", "web_fallback"]
 FEATURE = Literal[
@@ -36,7 +36,7 @@ class Golden(BaseModel):
     forbidden_keywords: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
-    def check_expected_with_feature(self) -> "Golden":
+    def check_expected_with_feature(self) -> Golden:
         """Ensure expected_with_feature is always 'pass'."""
         if self.expected_with_feature != "pass":
             raise ValueError("expected_with_feature must be 'pass'")
@@ -44,7 +44,7 @@ class Golden(BaseModel):
 
 
 def load_goldens(path: str | Path) -> list[Golden]:
-    
+
     path = Path(path)
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(raw, list):
@@ -64,7 +64,9 @@ def load_goldens(path: str | Path) -> list[Golden]:
     all_features = set(FEATURE.__args__)  # type: ignore[attr-defined]
     missing = all_features - present_features
     if missing:
-        import warnings
-        warnings.warn(f"No golden entries for features: {missing} (OK if demo-only)")
+        warnings.warn(
+            f"No golden entries for features: {missing} (OK if demo-only)",
+            stacklevel=2,
+        )
 
     return goldens
