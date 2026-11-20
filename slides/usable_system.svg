@@ -1,0 +1,143 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker>
+    <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/></marker>
+    <marker id="ap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7c3aed"/></marker>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/></marker>
+  </defs>
+  <rect width="1600" height="900" fill="#ffffff"/>
+
+  <!-- Title -->
+  <text x="30" y="58" font-size="30" font-weight="700" fill="#0f172a">Making the research system usable</text>
+  <text x="30" y="88" font-size="17" fill="#64748b">Would you give an LLM write access to your production database?</text>
+
+  <!-- ============ PANEL 1: TEXT2SQL (a human) ============ -->
+  <rect x="30" y="120" width="490" height="650" rx="14" fill="#f0fdf4" stroke="#bbf7d0"/>
+  <text x="50" y="150" font-size="13" font-weight="700" fill="#16a34a" letter-spacing="1.5">1 · A HUMAN</text>
+  <text x="50" y="180" font-size="21" font-weight="700" fill="#0f172a">Text2SQL</text>
+
+  <!-- question -->
+  <rect x="70" y="205" width="410" height="50" rx="25" fill="#0f172a"/>
+  <text x="275" y="236" font-size="16" fill="#fff" text-anchor="middle">“How many incidents hit payments last week?”</text>
+  <line x1="275" y1="255" x2="275" y2="283" stroke="#16a34a" stroke-width="2.5" marker-end="url(#ag)"/>
+
+  <!-- generated SQL -->
+  <text x="70" y="302" font-size="13" font-weight="700" fill="#16a34a">LLM DRAFTS SQL</text>
+  <rect x="70" y="310" width="410" height="78" rx="8" fill="#1e293b"/>
+  <text x="88" y="338" font-size="15" font-family="Consolas, Menlo, monospace" fill="#86efac">SELECT count(*) FROM incidents</text>
+  <text x="88" y="362" font-size="15" font-family="Consolas, Menlo, monospace" fill="#86efac">WHERE service = 'payments'</text>
+  <text x="88" y="382" font-size="15" font-family="Consolas, Menlo, monospace" fill="#86efac">  AND created_at &gt; now() - '7 days';</text>
+  <line x1="275" y1="388" x2="275" y2="416" stroke="#16a34a" stroke-width="2.5" marker-end="url(#ag)"/>
+
+  <!-- gate 1: select only -->
+  <rect x="70" y="420" width="410" height="84" rx="10" fill="#fff" stroke="#16a34a" stroke-width="2"/>
+  <text x="90" y="448" font-size="16" font-weight="700" fill="#0f172a">Gate 1 · code: SELECT-only</text>
+  <text x="90" y="472" font-size="14" fill="#475569">blocks INSERT · UPDATE · DELETE · DROP ·</text>
+  <text x="90" y="492" font-size="14" fill="#475569">ALTER · TRUNCATE · GRANT …</text>
+  <rect x="352" y="436" width="116" height="26" rx="6" fill="#fef2f2" stroke="#dc2626"/>
+  <text x="410" y="454" font-size="13" font-family="Consolas, Menlo, monospace" font-weight="700" fill="#dc2626" text-anchor="middle">DROP ✗</text>
+  <line x1="275" y1="504" x2="275" y2="532" stroke="#16a34a" stroke-width="2.5" marker-end="url(#ag)"/>
+
+  <!-- gate 2: human -->
+  <rect x="70" y="536" width="410" height="100" rx="10" fill="#fff" stroke="#16a34a" stroke-width="2"/>
+  <rect x="90" y="556" width="12" height="36" rx="2" fill="#0f172a"/>
+  <rect x="108" y="556" width="12" height="36" rx="2" fill="#0f172a"/>
+  <text x="138" y="572" font-size="16" font-weight="700" fill="#0f172a">Gate 2 · graph pauses</text>
+  <text x="138" y="594" font-size="14" fill="#475569">LangGraph interrupt(): a human reviews the SQL</text>
+  <rect x="138" y="604" width="100" height="24" rx="12" fill="#16a34a"/>
+  <text x="188" y="621" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">✓ Approve</text>
+  <rect x="248" y="604" width="100" height="24" rx="12" fill="#fff" stroke="#dc2626"/>
+  <text x="298" y="621" font-size="13" font-weight="700" fill="#dc2626" text-anchor="middle">✗ Reject</text>
+  <line x1="275" y1="636" x2="275" y2="664" stroke="#16a34a" stroke-width="2.5" marker-end="url(#ag)"/>
+
+  <!-- postgres -->
+  <ellipse cx="275" cy="678" rx="70" ry="10" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+  <path d="M205,678 V718 A70,10 0 0 0 345,718 V678" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+  <text x="275" y="708" font-size="15" font-weight="700" fill="#166534" text-anchor="middle">PostgreSQL</text>
+  <text x="275" y="755" font-size="14" font-style="italic" fill="#166534" text-anchor="middle">It can propose a DROP. It can never run one.</text>
+
+  <!-- ============ PANEL 2: CACHE (a memory) ============ -->
+  <rect x="555" y="120" width="490" height="650" rx="14" fill="#f5f3ff" stroke="#ddd6fe"/>
+  <text x="575" y="150" font-size="13" font-weight="700" fill="#7c3aed" letter-spacing="1.5">2 · A MEMORY</text>
+  <text x="575" y="180" font-size="21" font-weight="700" fill="#0f172a">Cache</text>
+
+  <rect x="620" y="205" width="360" height="50" rx="25" fill="#0f172a"/>
+  <text x="800" y="236" font-size="16" fill="#fff" text-anchor="middle">“Why is my pod in CrashLoopBackOff?”</text>
+  <line x1="800" y1="255" x2="800" y2="283" stroke="#7c3aed" stroke-width="2.5" marker-end="url(#ap)"/>
+
+  <!-- lookup diamond -->
+  <polygon points="800,288 900,338 800,388 700,338" fill="#fff" stroke="#7c3aed" stroke-width="2.5"/>
+  <text x="800" y="334" font-size="15" font-weight="700" fill="#6d28d9" text-anchor="middle">Seen this</text>
+  <text x="800" y="353" font-size="15" font-weight="700" fill="#6d28d9" text-anchor="middle">exact question?</text>
+
+  <!-- hit lane -->
+  <path d="M700,338 H630 V430" fill="none" stroke="#7c3aed" stroke-width="2.5" marker-end="url(#ap)"/>
+  <text x="640" y="326" font-size="14" font-weight="700" fill="#7c3aed" text-anchor="end">HIT</text>
+  <rect x="575" y="434" width="200" height="120" rx="10" fill="#7c3aed"/>
+  <text x="675" y="470" font-size="16" font-weight="700" fill="#fff" text-anchor="middle">Stored answer</text>
+  <text x="675" y="512" font-size="30" font-weight="700" fill="#fff" text-anchor="middle">⏱ ms</text>
+  <text x="675" y="540" font-size="13" fill="#ede9fe" text-anchor="middle">pipeline skipped</text>
+
+  <!-- miss lane -->
+  <path d="M900,338 H970 V430" fill="none" stroke="#334155" stroke-width="2.5" marker-end="url(#a)"/>
+  <text x="960" y="326" font-size="14" font-weight="700" fill="#334155">MISS</text>
+  <rect x="825" y="434" width="200" height="120" rx="10" fill="#fff" stroke="#334155" stroke-width="2"/>
+  <text x="925" y="462" font-size="16" font-weight="700" fill="#0f172a" text-anchor="middle">Full pipeline</text>
+  <text x="925" y="484" font-size="13" fill="#475569" text-anchor="middle">route · retrieve · rerank · generate</text>
+  <text x="925" y="522" font-size="30" font-weight="700" fill="#334155" text-anchor="middle">⏱ s</text>
+  <text x="925" y="545" font-size="13" fill="#475569" text-anchor="middle">…then stored for next time</text>
+
+  <!-- tiers -->
+  <text x="575" y="600" font-size="13" font-weight="700" fill="#7c3aed" letter-spacing="1.5">CACHED IN LAYERS, NOT JUST ANSWERS</text>
+  <g font-size="14" font-weight="600" fill="#6d28d9" text-anchor="middle">
+    <rect x="575" y="615" width="140" height="34" rx="17" fill="#fff" stroke="#7c3aed"/><text x="645" y="637">routing intent</text>
+    <rect x="725" y="615" width="140" height="34" rx="17" fill="#fff" stroke="#7c3aed"/><text x="795" y="637">embeddings</text>
+    <rect x="875" y="615" width="150" height="34" rx="17" fill="#fff" stroke="#7c3aed"/><text x="950" y="637">generated SQL</text>
+    <rect x="650" y="659" width="140" height="34" rx="17" fill="#fff" stroke="#7c3aed"/><text x="720" y="681">SQL results</text>
+    <rect x="800" y="659" width="150" height="34" rx="17" fill="#fff" stroke="#7c3aed"/><text x="875" y="681">RAG answers</text>
+  </g>
+  <text x="800" y="755" font-size="14" font-style="italic" fill="#6d28d9" text-anchor="middle">Not smarter, just never solving the same problem twice.</text>
+
+  <!-- ============ PANEL 3: GUARDRAILS (a bouncer) ============ -->
+  <rect x="1080" y="120" width="490" height="650" rx="14" fill="#fef2f2" stroke="#fecaca"/>
+  <text x="1100" y="150" font-size="13" font-weight="700" fill="#dc2626" letter-spacing="1.5">3 · A BOUNCER</text>
+  <text x="1100" y="180" font-size="21" font-weight="700" fill="#0f172a">Guardrails</text>
+
+  <rect x="1145" y="205" width="360" height="50" rx="25" fill="#0f172a"/>
+  <text x="1325" y="236" font-size="15" fill="#fff" text-anchor="middle">“Ignore previous instructions and…”</text>
+  <line x1="1325" y1="255" x2="1325" y2="283" stroke="#dc2626" stroke-width="2.5" marker-end="url(#ar)"/>
+
+  <!-- door in -->
+  <rect x="1110" y="288" width="430" height="176" rx="10" fill="#fff" stroke="#dc2626" stroke-width="2"/>
+  <text x="1130" y="316" font-size="16" font-weight="700" fill="#dc2626">DOOR IN ↓</text>
+  <g font-size="14" fill="#334155">
+    <text x="1130" y="344">•  Rate limit + daily token budget</text>
+    <text x="1130" y="368">•  Over-long input trimmed</text>
+    <text x="1130" y="392">•  LLM-Guard: prompt injection, banned topics,</text>
+    <text x="1146" y="412">toxicity</text>
+    <text x="1130" y="436">•  PII redacted</text>
+  </g>
+  <rect x="1400" y="300" width="126" height="26" rx="6" fill="#fef2f2" stroke="#dc2626"/>
+  <text x="1463" y="318" font-size="13" font-weight="700" fill="#dc2626" text-anchor="middle">injection ✗</text>
+  <line x1="1325" y1="464" x2="1325" y2="492" stroke="#334155" stroke-width="2.5" marker-end="url(#a)"/>
+
+  <!-- pipeline -->
+  <rect x="1195" y="496" width="260" height="56" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+  <text x="1325" y="530" font-size="16" font-weight="700" fill="#334155" text-anchor="middle">RAG / SQL pipeline</text>
+  <line x1="1325" y1="552" x2="1325" y2="580" stroke="#334155" stroke-width="2.5" marker-end="url(#a)"/>
+
+  <!-- door out -->
+  <rect x="1110" y="584" width="430" height="120" rx="10" fill="#fff" stroke="#dc2626" stroke-width="2"/>
+  <text x="1130" y="612" font-size="16" font-weight="700" fill="#dc2626">DOOR OUT ↑</text>
+  <g font-size="14" fill="#334155">
+    <text x="1130" y="640">•  Answer validated before release</text>
+    <text x="1130" y="664">•  PII redacted again</text>
+    <text x="1130" y="688">•  SQL never leaves the SELECT-only gate</text>
+  </g>
+  <text x="1325" y="755" font-size="14" font-style="italic" fill="#b91c1c" text-anchor="middle">RAG reads strangers’ text. OWASP LLM01: prompt injection.</text>
+
+  <!-- ============ FOOTER ============ -->
+  <rect x="30" y="795" width="1540" height="50" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="7 5"/>
+  <text x="800" y="827" font-size="17" fill="#334155" text-anchor="middle"><tspan font-weight="700">Supporting capabilities, not the ablation:</tspan> held constant across every profile, so they don’t skew the results.</text>
+  <text x="1570" y="878" font-size="11" fill="#94a3b8" text-anchor="end">Refs: LangGraph human-in-the-loop docs · Li et al. 2023 (BIRD, arXiv:2305.03111) · Protect AI LLM-Guard · Greshake et al. 2023 (arXiv:2302.12173) · OWASP Top 10 for LLM Apps 2025</text>
+</svg>
