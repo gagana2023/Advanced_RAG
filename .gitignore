@@ -84,3 +84,11 @@ tmp/
 output/
 *.bak
 *.orig
+
+# Private academic deliverables and interview preparation
+PROJECT_REPORT.md
+questions_file.md
+*questions*.md
+*thesis*
+*research_paper*
+slides/
